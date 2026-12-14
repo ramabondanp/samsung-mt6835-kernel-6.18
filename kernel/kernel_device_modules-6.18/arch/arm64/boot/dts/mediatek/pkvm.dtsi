@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright (c) 2025 MediaTek Inc.
+ */
+
+/ {
+	pkvm: pkvm {
+		compatible = "mediatek,pkvm";
+		status = "okay";
+		mtkcam-security-cam-normal-preview-support = "disable";
+
+		tmem: tmem {
+			/*
+			 * Only for debug purpose.
+			 * Format: <ID ADDR-H32 ADDR-L32 SIZE-H32 SIZE-L32>
+			 */
+			whitelist-range =
+			//	<0 0x00000000 0x00000000 0x00000000 0x00000000>,
+			//	<1 0x00000000 0x00000000 0x00000000 0x00000000>,
+			//	<2 0x00000000 0x00000000 0x00000000 0x00000000>,
+			//	<3 0x00000000 0x00000000 0x00000000 0x00000000>,
+			//	<4 0x00000000 0x00000000 0x00000000 0x00000000>,
+			//	<5 0x00000000 0x00000000 0x00000000 0x00000000>,
+			//	<6 0x00000000 0x00000000 0x00000000 0x00000000>,
+			//	<7 0x00000000 0x00000000 0x00000000 0x00000000>,
+				<>;
+		};
+	};
+
+	/* Disable GenieZone Trusty support */
+	/delete-node/ trusty;
+};
+

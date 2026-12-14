@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-2.0+
+# Sound card driver for virtio
+
+config SND_VIRTIO_MTK_PASSTHROUGH
+	bool "Support virtio sound MTK passthrough mode"
+	help
+	  This option enables support for the virtio sound MTK passthrough mode,
+	  which allows for PCM passthrough feature on MTK platforms.
+
+	  Select this option if you want to enable PCM passthrough feature for
+	  sound devices on MTK platforms using the virtio sound driver.
+
+config SND_VIRTIO
+	tristate "Virtio sound driver"
+	depends on VIRTIO
+	select SND_PCM
+	select SND_JACK
+	help
+	  This is the virtual sound driver for virtio. It provides support for
+	  sound devices in virtualized environments using the virtio framework.
+	  Select Y to build the driver into the kernel or M to build it as a
+	  loadable module.
+
+config SND_VIRTIO_MTK
+	tristate "MTK Virtio sound driver"
+	bool "Support virtio snd mode"
+	depends on VIRTIO
+	help
+	  This is MTK virtual sound driver for virtio.
+	  It provides support for sound devices in virtualized environments using the virtio framework.
+	  Select Y to build the driver into the kernel or M to build it as a loadable module.
+	  If unsure, say N.
+	  The MTK auto product with hypervisor guest os use virtio snd device.
+	  auto guest os virtio sound feature.
+
+config MTK_VIRT_ADSP
+	tristate "Mediatek Auto Virtio ADSP Device"
+	bool "Support virtio adsp  mode"
+	help
+	  This is MTK virt adsp driver.
+	  Say Y if you would like to enable virt adsp,
+	  If unsure, say N.
+	  The auto product with hypervisor guest os use virtio adsp device.
+
+config SND_VIRTIO_VAFE_USE_TIMER
+	bool "Support virtio sound MTK vafe timer mode"
+	help
+		This configuration symbol enables support for the virtio sound MTK vafe timer mode.
+		When selecting 'Y' for CONFIG_SND_VIRTIO_VAFE_USE_TIMER, the PCM vafe timer feature will be enabled.
+		Select Y to enable SND_VIRTIO_VAFE_USE_TIMER for
+		PCM vafe timer feature.
+
+config SND_VIRT_ADSP_IN_SCP
+	bool "Support virt adsp in scp device node"
+	help
+		This configuration symbol enables support  virt_adsp_in_scp device node.
+		When selecting 'Y' for VIRT_ADSP_IN_SCP, the virt_adsp_in_scp dev is create.
+		Select Y to enable VIRT_ADSP_IN_SCP for
+		virt_adsp_in_scp feature.
+
+config SND_VIRTIO_VAFE_NO_USE_CVSD
+	bool "Support virtio sound MTK vafe cvsd"
+	help
+		This configuration symbol enables support for the virtio sound MTK vafe cvsd.
+		When selecting 'Y' for CONFIG_SND_VIRTIO_VAFE_NO_USE_CVSD, the cvsd feature will be not enabled.
+		Select Y to enable SND_VIRTIO_VAFE_NO_USE_CVSD for
+		disable vafe cvsd feature.

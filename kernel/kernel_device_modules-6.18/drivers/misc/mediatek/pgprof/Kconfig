@@ -1,0 +1,8 @@
+config MTK_PGPROF
+	tristate "MTK pgprof feature"
+	help
+	  A new option CONFIG_MTK_PGPROF for the feature.
+	  This is used to measure kernel memory allocation
+	  time, including kmalloc, kzalloc and page allocation.
+	  If you are not sure about whether to enable it or not,
+	  please set n.

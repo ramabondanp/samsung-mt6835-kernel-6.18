@@ -1,0 +1,25 @@
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+filegroup(
+    name = "srcs",
+    srcs = [
+        "cust_sensorHub.h",
+	"SCP_power_monitor.h",
+        "SCP_sensorHub.h",
+    ],
+)
+ddk_headers(
+    name = "ddk_public_headers",
+    hdrs = [
+        "cust_sensorHub.h",
+	"SCP_power_monitor.h",
+        "SCP_sensorHub.h",
+    ],
+    includes = ["."],
+)

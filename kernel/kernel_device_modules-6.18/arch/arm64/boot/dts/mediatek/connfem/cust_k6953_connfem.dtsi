@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Copyright (c) 2020 MediaTek Inc.
+ */
+/* Connsys FEM Start */
+&connfem {
+	sku-mtk {
+		hw-names =
+			"ifem_ifem__phone",	/* [0] phone */
+			"ifem_ifem",	/* [1] evb */
+			"qm42195_qm45197",	/* [2] evb */
+			"qm42639_qm45639",	/* [3] evb */
+			"vc536411_vc576811",	/* [4] evb */
+			"vc536413_vc576813";	/* [5] evb */
+
+		hwid {
+			/* HWID bit[0]
+			 *	0: Phone
+			 *	1: EVB
+			 */
+			gpio = <&pio 104 0x0>;
+		};
+
+		/***************************************************************
+		 * [HW][0] iFEM Phone
+		 **************************************************************/
+		hw-0 {
+			using-fems =
+				<&ifem>,
+				<&ifem>;
+		};
+
+		/***************************************************************
+		 * [HW][1] iFEM EVB
+		 **************************************************************/
+		hw-1 {
+			using-fems =
+				<&ifem>,
+				<&ifem>;
+		};
+
+		/***************************************************************
+		 * [HW][2] eFEM SKU1 QM42195/QM45197
+		 **************************************************************/
+		hw-2 {
+			using-fems =
+				<&qm42195>,
+				<&qm45197>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_bt0_qm42195>,
+				<&g_wf1_qm42195>,
+				<&a_wf0_qm45197>,
+				<&a_wf1_qm45197>;
+
+			layout-spdt =
+				<&spdt_g_wf0_bt0_tx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [81];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states =
+					<&qm42195_default>,
+					<&qm45197_default>;
+			};
+
+			bt {
+				flags {
+					efem-mode = [03]; /* 3:epa_elna, 2:epa, 1:elna, 0:bypass */
+					rx-mode = [24]; /* 0x24: G-band RxL */
+				};
+			};
+		};
+
+		/***************************************************************
+		 * [HW][3] eFEM SKU2 QM42639/QM45639
+		 **************************************************************/
+		hw-3 {
+			using-fems =
+				<&qm42639>,
+				<&qm45639>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_bt0_qm42639>,
+				<&g_wf1_qm42639>,
+				<&a_wf0_qm45639>,
+				<&a_wf1_qm45639>;
+
+			layout-spdt =
+				<&spdt_g_wf0_bt0_tx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [81];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states =
+					<&qm42639_default>,
+					<&qm45639_rxl>;
+			};
+
+			bt {
+				flags {
+					efem-mode = [03]; /* 3:epa_elna, 2:epa, 1:elna, 0:bypass */
+					rx-mode = [24]; /* 0x24: G-band RxL */
+				};
+			};
+		};
+
+		/***************************************************************
+		 * [HW][4] eFEM VC5364-11/VC5768-11
+		 **************************************************************/
+		hw-4 {
+			using-fems =
+				<&vc536411>,
+				<&vc576811>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_bt0_vc536411>,
+				<&g_wf1_vc536411>,
+				<&a_wf0_vc576811>,
+				<&a_wf1_vc576811>;
+
+			layout-spdt =
+				<&spdt_g_wf0_bt0_tx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [81];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states =
+					<&vc536411_rxl>,
+					<&vc576811_rxl>;
+			};
+
+			bt {
+				flags {
+					efem-mode = [03]; /* 3:epa_elna, 2:epa, 1:elna, 0:bypass */
+					rx-mode = [24]; /* 0x24: G-band RxL */
+				};
+			};
+		};
+
+		/***************************************************************
+		 * [HW][5] eFEM VC5364-13/VC5768-13
+		 **************************************************************/
+		hw-5 {
+			using-fems =
+				<&vc536413>,
+				<&vc576813>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_bt0_vc536413>,
+				<&g_wf1_vc536413>,
+				<&a_wf0_vc576813>,
+				<&a_wf1_vc576813>;
+
+			layout-spdt =
+				<&spdt_g_wf0_bt0_tx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [81];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states =
+					<&vc536413_rxh>,
+					<&vc576813_rxh>;
+			};
+
+			bt {
+				flags {
+					efem-mode = [03]; /* 3:epa_elna, 2:epa, 1:elna, 0:bypass */
+					rx-mode = [30]; /* 0x30: G-band RxH, A-band RxH */
+				};
+			};
+		};
+	};
+};
+
+/* Connsys FEM End */

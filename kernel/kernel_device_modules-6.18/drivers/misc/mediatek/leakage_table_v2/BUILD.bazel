@@ -1,0 +1,38 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+
+package(
+	default_visibility = [
+		"//visibility:public",
+	],
+)
+
+filegroup(
+	name = "ddk_kconfigs",
+	srcs = glob([
+		"**/Kconfig",
+	]),
+)
+
+filegroup(
+	name = "ddk_makefiles",
+	srcs = glob([
+		"**/Makefile",
+		"**/Kbuild",
+		"**/*.c",
+		"**/*.h"
+	]),
+)
+
+define_mgk_ddk_ko(
+	name = "mediatek_static_power",
+	srcs = ["mtk_static_power.c"],
+	conditional_srcs = {
+		"CONFIG_MTK_PLAT_POWER_MT6768": {
+			True: ["mtk_static_power_plat.c"],
+		},
+	},
+	copts = [
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/leakage_table_v2",
+	],
+)

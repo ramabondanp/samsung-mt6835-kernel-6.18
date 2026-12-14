@@ -1,0 +1,7 @@
+config MTK_MMEXT
+	tristate "enable MultiMedia Extension driver"
+	help
+	  Select this option to enable support for MMEXT (MultiMedia Extension).
+	  When enabled (set to 'y' or 'm'), userspace multimedia modules can
+	  utilize the MMEXT interface to communicate with kernel multimedia modules.
+	  For example, HWC can get uclamp table via MMEXT driver.

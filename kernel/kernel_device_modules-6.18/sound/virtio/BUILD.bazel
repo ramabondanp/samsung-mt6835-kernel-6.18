@@ -1,0 +1,84 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+ddk_headers(
+    name = "ddk_public_headers",
+    includes = ["."],
+    hdrs = glob(["**/*.h"]),
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "srcs",
+    srcs = glob([
+          "**/Makefile",
+          "**/Kbuild",
+          "**/*.c",
+          "**/*.h",
+    ]),
+)
+
+define_mgk_ddk_ko(
+    name = "virtio_snd",
+    conditional_srcs = {
+        "CONFIG_SND_VIRTIO_MTK": {
+            True: [
+                "virtio_card.c",
+                "virtio_chmap.c",
+                "virtio_ctl_msg.c",
+                "virtio_jack.c",
+                "virtio_kctl.c",
+                "virtio_pcm.c",
+                "virtio_pcm_msg.c",
+                "virtio_pcm_ops.c",
+                "virt_adsp.c",
+                "virt_ipi.c",
+                "virt_utils.c",
+                "virtio_btcvsd.c"
+            ],
+        },
+    },
+    includes = ["."],
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/sound/soc/mediatek/common",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/audio_ipi/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/adsp/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/scp/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/base/power/include",
+        "-I$(DEVICE_MODULES_PATH)/sound/soc/mediatek/audio_dsp",
+        "-I$(DEVICE_MODULES_PATH)/drivers/soc/mediatek/vadsp",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/pbm",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/slbc/",
+        "-Werror",
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/soc/mediatek/vadsp:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/mediatek/common:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/audio_ipi:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/mediatek/mt6995:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/scp/include:scp_public_headers".format(kernel_version),
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/soc/mediatek/vadsp:virtio-adsp".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/adsp:adsp".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/audio_ipi:audio_ipi".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/mediatek/audio_dsp:snd-soc-audiodsp-common".format(kernel_version),
+    ],
+)

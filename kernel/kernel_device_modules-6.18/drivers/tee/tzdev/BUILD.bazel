@@ -1,0 +1,43 @@
+load(":teegris_version.bzl", "define_tzdev_headers", "define_tzdev_module", "teegris_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+# TEEGRIS Version-specific builds
+# This directory contains version-specific implementations:
+# - 5/ : TEEGRIS version 5 implementation
+# - 6/ : TEEGRIS version 6 implementation
+#
+# The build system selects the appropriate version based on DEFCONFIG_OVERLAYS.
+# External modules should reference //drivers/tee/tzdev:tzdev
+
+# Determine TEEGRIS version dynamically
+_teegris_version = teegris_version()
+
+# Common filegroups for reference
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob(["**/*Kconfig"]),
+)
+
+filegroup(
+    name = "ddk_makefile",
+    srcs = glob([
+        "**/*.c",
+        "**/*.h",
+        "**/Kbuild",
+        "**/Makefile",
+    ]),
+)
+
+# Define version-specific headers
+# This creates the teegris_public_hdrs target
+define_tzdev_headers()
+
+# Define the tzdev kernel module
+# The actual definition is in teegris_version.bzl to support conditional logic
+define_tzdev_module()

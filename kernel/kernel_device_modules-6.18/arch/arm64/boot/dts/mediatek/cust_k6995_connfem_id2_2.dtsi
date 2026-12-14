@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Copyright (c) 2020 MediaTek Inc.
+ */
+/* Connsys FEM Start */
+&connfem {
+	sku-mtk {
+		hw-names =
+			"qm42750_qm47750",		/* [0] QM4x750 ES1 */
+			"qm42750_qm47750e2",	/* [1] QM47750 ES2 */
+			"qm42655_qm45655",		/* [2] QM4x655 */
+			"vc525331_vc555331";	/* [3] VC5x53-31 */
+
+		/***************************************************************
+		 * [HW][0] QM4x750 ES1
+		 **************************************************************/
+		hw-0 {
+			using-fems =
+				<&qm42750>,
+				<&qm47750>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_qm42750>,
+				<&a_wf0_qm47750>,
+				<&a_wf1_qm47750>;
+
+			layout-spdt = <&spdt_g_rx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [80];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states-set =
+					<&qm42750_rxh>,
+					<&qm47750_rxh_unii>;
+			};
+		};
+
+		/***************************************************************
+		 * [HW][1] QM47750 ES2
+		 **************************************************************/
+		hw-1 {
+			using-fems =
+				<&qm42750>,
+				<&qm47750e2>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_qm42750>,
+				<&a_wf0_qm47750e2>,
+				<&a_wf1_qm47750e2>;
+
+			layout-spdt = <&spdt_g_rx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [80];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states-set =
+					<&qm42750_rxh>,
+					<&qm47750e2_rxh_txh1>,
+					<&qm47750e2_rxh_txh2>,
+					<&qm47750e2_rxh_txh3>;
+			};
+		};
+
+		/***************************************************************
+		 * [HW][2] QM4x655
+		 **************************************************************/
+		hw-2 {
+			using-fems =
+				<&qm42655>,
+				<&qm45655>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_qm42655>,
+				<&a_wf0_qm45655>,
+				<&a_wf1_qm45655>;
+
+			layout-spdt = <&spdt_g_rx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [80];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states-set =
+					<&qm42655_rxl>,
+					<&qm45655_rxl>;
+			};
+		};
+
+		/***************************************************************
+		 * [HW][3] VC5x53-31
+		 **************************************************************/
+		hw-3 {
+			using-fems =
+				<&vc525331>,
+				<&vc555331>;
+
+			layout-flag = <0x00000000>;
+			layout =
+				<&g_wf0_vc525331>,
+				<&a_wf0_vc555331>,
+				<&a_wf1_vc555331>;
+
+			layout-spdt = <&spdt_g_rx>;
+
+			common {
+				flags {
+					fe-ant-cnt = [85];
+					fe-conn-dpdt-sp3t = [80];
+					fe-conn-spdt = [80];
+					fe-bt-wf-usage = [80];
+					fe-conn-spdt-2 = [80];
+				};
+			};
+
+			wifi {
+				using-states-set =
+					<&vc525331_rxl>,
+					<&vc555331_rxl>;
+			};
+		};
+	};
+};
+
+#include "mediatek/cust_mt6995_connfem_id2_2.dtsi"
+/* Connsys FEM End */

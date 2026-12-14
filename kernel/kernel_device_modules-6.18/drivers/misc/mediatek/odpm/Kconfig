@@ -1,0 +1,8 @@
+config MTK_ODPM
+	tristate "Mediatek ODPM Framework Support"
+	default n
+	help
+	  ODPM means On-Die Power Meter.
+	  For Mediatek power/energy collection features.
+	  Collecting several subsys energy by rail level for debug purposes.
+	  Select "n" if you are not sure.

@@ -1,0 +1,79 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl","kernel_version",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_makefile",
+    srcs = glob([
+        "**/Makefile",
+        "**/Kbuild",
+        "**/*.c",
+        "**/*.h",
+    ]),
+)
+
+ddk_headers(
+	name = "mtk_cpuhp_headers",
+	hdrs = glob(["**/*.h"]),
+	includes = [".", "include"],
+)
+
+define_mgk_ddk_ko(
+    name = "mcdi",
+    srcs = [
+		"mcdi_v1/mtk_mcdi_main.c",
+		"mcdi_v1/mtk_mcdi_util.c",
+		"mcdi_v1/mtk_mcdi_profile.c",
+		"mcdi_v1/mtk_mcdi_cpc.c",
+		"mcdi_v1/mtk_mcdi_mcupm.c",
+		"mtk_mcdi_governor.c",
+		"mtk_mcdi_governor_lib.c",
+		"mtk_mcdi_governor_hint.c",
+		"mtk_mcdi_api.c",
+    ],	 
+	conditional_srcs = {
+		"CONFIG_MTK_PLAT_POWER_MT6768":{
+			True: ["plat_k68/mtk_mcdi_plat.c",
+					"plat_k68/mtk_mcdi_state.c"],
+		 },
+	},
+	includes = ["."],
+	hdrs = glob(["**/*.h",]),
+    copts = [
+		"-I$(srctree)/kernel/",
+		"-I$(srctree)/include/linux/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mcdi/include/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mcdi/include/mcdi_v1/",
+
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/cpuidle/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/spm/",
+
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mcdi/plat_k68/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/spm/common_v1/",
+		"-DUSE_TINYSYS_SSPM",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v0/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v1/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v2/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v3/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/spm/common_v1/",
+    ],
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v1:sspm_v1".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/spm:MTK_INTERNAL_SPM".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/cpuidle:mtk_cpuidle".format(kernel_version),
+	],
+)

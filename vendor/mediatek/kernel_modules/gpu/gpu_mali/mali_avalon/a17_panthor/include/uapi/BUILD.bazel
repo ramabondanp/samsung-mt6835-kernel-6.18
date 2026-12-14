@@ -1,0 +1,14 @@
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+
+
+ddk_headers(
+    name = "panthor_uapi_drm_headers",
+    hdrs = glob(["drm/arm_panthor*.h"]),
+    includes = ["."],
+)

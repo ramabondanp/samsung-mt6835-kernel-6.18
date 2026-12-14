@@ -1,0 +1,142 @@
+menu "MTK GPU Config"
+
+config GPU_MT6995
+	bool ""
+	default n
+
+config MALI_MTK_COMMON
+	bool ""
+	default n
+
+config MALI_MTK_PROTECTED_HEAP
+	bool "MTK Protected DMA heap"
+	default n
+
+config MALI_MTK_PROC_FS
+	bool ""
+	default n
+
+config MALI_MTK_SYSFS
+	bool "Enable MTK sysfs nodes"
+	default n
+
+config MALI_MTK_DISABLE_DEVFREQ_DVFS
+	bool ""
+	default n
+
+config MALI_MTK_DISABLE_REGULATOR
+	bool ""
+	default n
+
+config MALI_MTK_DEBUG_FS
+	bool ""
+	default n
+
+config MALI_MTK_LOG_BUFFER
+	bool ""
+	default n
+
+config MALI_MTK_LOG_BUFFER_ENLARGE
+	bool ""
+	default n
+
+config MALI_MTK_LOG_BUFFER_REDIRECT
+	bool ""
+	default n
+
+config MALI_MTK_DEBUG_DUMP
+	bool ""
+	default n
+
+config MALI_MTK_FW_LOG_ENABLE
+	bool ""
+	default n
+
+config MALI_MTK_IA_DBG
+	bool "Enable MTK debug of invalid access log"
+	default n
+
+config MALI_MTK_ARBITER_DBG
+	bool "Enable MTK debug of arbiter log"
+	default n
+
+config MALI_MTK_PKMD_MMU_DBG_LOG
+	bool "Enable MTK debug of MMU log"
+	default n
+
+config MALI_MTK_PKMD_MMU_PAGE_FAULT_LOG
+	bool "Enable MTK log of unhandled page fault debug"
+	default n
+
+config MALI_MTK_UPF_DFD_DUMP
+	bool "Dump DFD when unhandled page fault happened"
+	default n
+
+config MALI_MTK_GHPM_STAGE1_ENABLE
+	bool ""
+	default n
+
+config MALI_MTK_PWR_CTRL
+	bool ""
+	default n
+
+config MALI_MTK_DVFS_POLICY
+	bool ""
+	default n
+
+config MALI_MTK_FENCE_DEBUG
+	bool "Enable MTK modified fence timeout monitor and dump"
+	default n
+
+config MALI_MTK_ERROR_MONITOR
+	bool "Enable MTK error monitor to dump Kernel API DB for target error"
+	default n
+
+config MALI_MTK_MBRAIN_SUPPORT
+	bool ""
+	default n
+
+config MALI_MTK_HWIF_ITER_DUMP
+	bool ""
+	default n
+
+config MALI_MTK_POWER_TRANSITION_TIMEOUT_DEBUG
+	bool ""
+	default n
+
+config MALI_MTK_TIMEOUT_OPT
+	bool ""
+	default n
+
+config MALI_MTK_ADAPTIVE_POWER_POLICY
+	bool ""
+	default n
+
+config MALI_MTK_ADVANCE_TIMELINE_DEBUG
+	bool ""
+	default n
+
+config MALI_MTK_CORE_MASK_SET
+	bool ""
+	default n
+
+config MALI_MTK_DEBUG_CORE_MASK_GPUEB
+	bool ""
+	default n
+
+config MALI_MTK_ADAPTIVE_L2_HINT
+	bool ""
+	default n
+
+config MALI_MTK_SLEEP_LEVEL1
+	bool ""
+	default n
+
+config MTK_RESET_SOFT_FILE_NODE
+	bool ""
+	default n
+
+config MTK_RESET_DEBUG
+	bool ""
+	default n
+endmenu

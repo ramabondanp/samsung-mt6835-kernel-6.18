@@ -1,0 +1,109 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/five_src/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_src",
+    srcs = glob([
+        "**/five_src/Makefile",
+        "**/five_src/Kbuild",
+        "**/five_src/*.c",
+        "**/five_src/*.h",
+    ]),
+)
+
+ddk_headers(
+    name = "five_public_headers",
+    hdrs = glob([
+        "five_src/*.h",
+    ]),
+    includes = ["five_src"],
+)
+
+ddk_headers(
+    name = "kernel_internal_headers",
+    hdrs = [
+        "//kernel-6.18:drivers/md/dm-core.h",
+        "//kernel-6.18:drivers/md/dm.h",
+        "//kernel-6.18:drivers/md/dm-ima.h",
+        "//kernel-6.18:drivers/md/dm-stats.h",
+        "//kernel-6.18:security/integrity/integrity.h",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "five",
+    srcs = [
+        "five_src/five_init.c",
+        "five_src/five_cache.c",
+        "five_src/five_dmverity.c",
+        "five_src/five_iint.c",
+        "five_src/five_vfs.c",
+        "five_src/five_appraise.c",
+        "five_src/five_audit.c",
+        "five_src/five_hooks.c",
+        "five_src/task_integrity.c",
+        "five_src/five_state.c",
+        "five_src/five_main_gki.c",
+    ],
+    kconfig = "five_src/Kconfig",
+    defconfig = "five_src/five_defconfig",
+    header_deps = [
+        ":kernel_internal_headers",
+    ],
+    hdrs = glob([
+        "five_src/*.h",
+    ]),
+    copts = [
+        "-Werror",
+        "-Wformat",
+        "-DCONFIG_FIVE_DDK_BUILD",
+    ],
+    includes = ["."],
+    out = "five.ko",
+)
+
+define_mgk_ddk_ko(
+    name = "five_debug",
+    srcs = [
+        "five_src/five_init.c",
+        "five_src/five_cache.c",
+        "five_src/five_dmverity.c",
+        "five_src/five_iint.c",
+        "five_src/five_vfs.c",
+        "five_src/five_appraise.c",
+        "five_src/five_audit.c",
+        "five_src/five_hooks.c",
+        "five_src/task_integrity.c",
+        "five_src/five_state.c",
+        "five_src/five_main_gki.c",
+    ],
+    kconfig = "five_src/Kconfig",
+    defconfig = "five_src/five_debug_defconfig",
+    header_deps = [
+        ":kernel_internal_headers",
+    ],
+    hdrs = glob([
+        "five_src/*.h",
+    ]),
+    copts = [
+        "-Werror",
+        "-Wformat",
+        "-DCONFIG_FIVE_DDK_BUILD",
+    ],
+    includes = ["."],
+    out = "five_debug.ko",
+)

@@ -1,0 +1,24 @@
+#
+# Copyright (C) 2020 MediaTek Inc.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License version 2 as
+# published by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include
+ccflags-y += -I$(srctree)/include/trace/events
+ccflags-y += -I$(srctree)/include/kernel
+CFLAGS_irq_monitor_main.o := -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/irq_monitor
+
+obj-$(CONFIG_MTK_IRQ_MONITOR) += irq_monitor.o
+irq_monitor-y += irq_monitor_main.o irq_monitor_test.o irq_monitor_log.o
+irq_monitor-y += irq_count_tracer.o common.o
+
+# Conditionally compile dump_stack_user.o based on Kconfig
+irq_monitor-$(CONFIG_MTK_IRQ_MONITOR_DUMP_STACK_USER) += dump_stack_user.o

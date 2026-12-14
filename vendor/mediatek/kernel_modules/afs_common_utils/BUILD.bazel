@@ -1,0 +1,64 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "headers",
+    srcs = glob([
+        "include/*.h",
+    ]),
+)
+
+define_mgk_ddk_ko(
+    name = "jank_detection_common_utils",
+    srcs = [
+        "src/jank_detection_common.c",
+        "src/jank_detection_utils.c",
+        "include/jank_detection_common.h",
+        "include/jank_detection_common_core.h",
+        "include/jank_detection_utils.h",
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/performance/sbe:mtk_sbe".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/performance/fpsgo_v8:mtk_fpsgo_v8".format(kernel_version),
+    ],
+    includes = ["include"],
+    out = "jank_detection_common_utils.ko",
+)
+
+define_mgk_ddk_ko(
+    name = "afs_pi_common_utils",
+    srcs = [
+        "pi_src/afs_pi_common.c",
+        "pi_src/afs_pi_utils.c",
+        "pi_include/afs_pi_utils.h",
+    ],
+	copts = [
+		"-I$(srctree)/drivers/devfreq",
+		"-I$(DEVICE_MODULES_PATH)/drivers/soc/mediatek",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/debug",
+		"-I$(DEVICE_MODULES_PATH)/include/linux/soc/mediatek",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/include/",
+	        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/power/3.0/inc",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat"
+	],
+	header_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/apusys:apusys_public_hdrs".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/power_throttling:power_throttling_headers".format(kernel_version),
+	],
+	ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/apusys/power:apu_top".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/power_throttling:mtk_apu_power_throttling".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/dvfsrc:mtk-dvfsrc-helper".format(kernel_version),
+	],
+    includes = ["pi_include"],
+    out = "afs_pi_common_utils.ko",
+)

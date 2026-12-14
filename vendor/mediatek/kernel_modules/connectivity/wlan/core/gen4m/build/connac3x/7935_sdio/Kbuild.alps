@@ -1,0 +1,17 @@
+##############################################################
+# Common settings
+##############################################################
+
+ifneq ($(filter MT7935,$(MTK_COMBO_CHIP)),)
+   PLATFORM_FLAGS += -DCFG_WIFI_CFG_FN='"mt7935_wifi.cfg"'
+endif
+
+CFG_SUPPORT_SINGLE_SKU_LOCAL_DB=0
+CONFIG_MTK_WIFI_DEBUG=y
+
+ifneq ($(CFG_SUPPORT_SINGLE_SKU_LOCAL_DB),)
+PLATFORM_FLAGS += -DCFG_SUPPORT_SINGLE_SKU_LOCAL_DB=$(CFG_SUPPORT_SINGLE_SKU_LOCAL_DB)
+endif
+
+
+include $(KO_CODE_PATH)/Kbuild.main

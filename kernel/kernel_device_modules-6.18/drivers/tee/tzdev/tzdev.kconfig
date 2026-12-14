@@ -1,0 +1,22 @@
+# Derived config for Implementation Selection (TVM > FFA > TZ)
+config TZDEV_USE_IMPL_FFA
+	bool
+	# Selects FFA implementation sources only if TVM is disabled AND FFA is enabled.
+	default y if !TZDEV_TVM && TZDEV_FFA
+
+config TZDEV_USE_IMPL_TZ
+	bool
+	# Selects TZ implementation sources only if both TVM and FFA are disabled.
+	default y if !TZDEV_TVM && !TZDEV_FFA
+
+# Derived config for Platform Selection (Gunyah vs Default)
+config TZDEV_USE_PLATFORM_DEFAULT
+	bool
+	# Selects the default platform source only if Gunyah is disabled.
+	default y if !TZDEV_GUNYAH
+
+# Derived config for FFA Driver Selection (Wrapper vs Default)
+config TZDEV_USE_FFA_DEFAULT
+	bool
+	# Selects the default ffa.c source only if the wrapper is disabled AND FFA is enabled.
+	default y if !TZDEV_FFA_DRIVER_WRAPPER && TZDEV_FFA

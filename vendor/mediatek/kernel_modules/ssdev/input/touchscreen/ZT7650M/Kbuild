@@ -1,0 +1,17 @@
+#
+# Makefile for the Goodix GT9886 touchscreen driver.
+#
+# Support GKI mixed build
+ifeq ($(DEVICE_MODULES_PATH),)
+DEVICE_MODULES_PATH = $(srctree)
+else
+LINUXINCLUDE := $(DEVCIE_MODULES_INCLUDE) $(LINUXINCLUDE)
+TOP := $(srctree)/..
+endif
+
+#For display ESD recovery
+ccflags-$(CONFIG_DRM_MEDIATEK_V2) += -I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2/
+
+obj-m += zt7650m.o
+zt7650m-y += sec_tsp_log.o
+zt7650m-y += zinitix_ts.o

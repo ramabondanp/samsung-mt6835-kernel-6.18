@@ -1,0 +1,167 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version",)
+load(":cust_imgsensor.bzl", "get_imgsenosr_drv_mk_list")
+load(":cust_imgsensor.bzl", "get_cust_compile_option")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+## ddk ko
+
+# Get sensor mk file list to be built
+# Example:
+# [
+#    "common/imx06c_mipi_raw/Makefile",
+#    "common/s5khp9sp_mipi_raw/Makefile",
+# ]
+subdrvs_mk = glob(get_imgsenosr_drv_mk_list())
+
+# convert mk path list to c source list
+# Example:
+# [
+#    "common/imx06c_mipi_raw/*.c",
+#    "common/s5khp9sp_mipi_raw/*.c",
+# ]
+subdrvs_c = [
+    drv.replace("Makefile", "*.c") for drv in subdrvs_mk
+]
+
+# collect all built sensors' folder name and define in cflags
+# Example:
+# [
+#    "E(imx06c_mipi_raw)",
+#    "E(s5khp9sp_mipi_raw)",
+# ]
+# => "E(imx06c_mipi_raw),E(s5khp9sp_mipi_raw)"
+subdrvs_def_split = [
+    "E({})".format(drv.split("/")[-2]) for drv in subdrvs_mk
+]
+subdrvs_def_str = ",".join(subdrvs_def_split)
+
+#customized parameter
+cust_include_c_files, cust_exclude_c_files, cust_cflag_defs = get_cust_compile_option()
+
+print("imgsensor_isp66 drvs c = {}".format(subdrvs_c))
+print("imgsensor_isp66 drvs def = {}".format(subdrvs_def_str))
+print("imgsensor_isp66 cust inc c = {}".format(cust_include_c_files))
+print("imgsensor_isp66 cust exclu c = {}".format(cust_exclude_c_files))
+print("imgsensor_isp66 cust cflag = {}".format(cust_cflag_defs))
+
+define_mgk_ddk_ko(
+    name = "imgsensor_isp66",
+    srcs = glob(
+        include = [
+            "*.c",
+            "common/*.c",
+            "virt-sensor/*.c",
+            "frame-sync/*.c",
+            "frame-sync/custom/*.c",
+        ],
+        exclude = [
+            "adaptor-plat*.c"
+        ]) + glob(cust_include_c_files) + glob(subdrvs_c, exclude = cust_exclude_c_files),  # Build all subdrivers contains Makefile
+    ko_deps = [
+        "//vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-isp66:imgsensor_plat",
+        "//vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-isp66/imgsensor-glue:imgsensor-glue_isp66",
+        "//vendor/mediatek/kernel_modules/mtkcam/cam_cal/src_v4l2:mtk_cam_cal",
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/i3c/master:mtk-i3c-master-mt69xx".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/i3c_i2c_wrap:mtk-i3c-i2c-wrap".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/scp/rv/ram_disk:scp_ramdisk".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/scp/rv:scp".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/clk/mediatek:clk-common".format(kernel_version),
+    ],
+    header_deps = [
+        "//vendor/mediatek/kernel_modules/mtkcam:mtkcam_header",
+        "//vendor/mediatek/kernel_modules/mtkcam/imgsensor:imgsensor_header",
+        "//vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-isp66:imgsensor_isp66_header",
+        "//kernel_device_modules-{}/drivers/i3c/master:i3c_master_api_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/i3c_i2c_wrap:i3c_i2c_wrap_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/imgsensor:imgsensor_kd_header".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/scp/include:scp_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/scp/rv/ram_disk:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/clk/mediatek:headers".format(kernel_version),
+    ],
+    hdrs = glob([
+        "**/*.h"
+    ]),
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+        "-I$(srctree)/drivers/thermal",
+    ],
+    includes = [
+        ".",
+        "frame-sync",
+        "virt-sensor",
+        "imgsensor-glue",
+    ],
+    local_defines = [
+        "IMGSENSOR_SUBDRVS={}".format(subdrvs_def_str),
+    ] + cust_cflag_defs,
+)
+
+define_mgk_ddk_ko(
+    name = "imgsensor_plat",
+    srcs = [
+        "adaptor-plat.c",
+    ],
+    header_deps = [
+        "//vendor/mediatek/kernel_modules/mtkcam:mtkcam_header",
+    ],
+    hdrs = glob([
+        "*.h",
+    ]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "imgsensor_plat_mt6995",
+    srcs = [
+        "adaptor-plat-mt6995.c",
+    ],
+    ko_deps = [
+        "//vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-isp66:imgsensor_plat",
+        "//kernel_device_modules-{}/drivers/clk/mediatek:clk-fmeter-mt6995".format(kernel_version),
+    ],
+    header_deps = [
+        "//vendor/mediatek/kernel_modules/mtkcam:mtkcam_header",
+        "//kernel_device_modules-{}/drivers/clk/mediatek:headers".format(kernel_version),
+    ],
+    hdrs = glob([
+        "*.h",
+    ]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "imgsensor_plat_mt6953",
+    srcs = [
+        "adaptor-plat-mt6953.c",
+    ],
+    ko_deps = [
+        "//vendor/mediatek/kernel_modules/mtkcam/imgsensor/src-isp66:imgsensor_plat",
+    ],
+    header_deps = [
+        "//vendor/mediatek/kernel_modules/mtkcam:mtkcam_header",
+    ],
+    hdrs = glob([
+        "*.h",
+    ]),
+    includes = ["."],
+)
+
+## ddk headers
+
+ddk_headers(
+    name = "imgsensor_isp66_header",
+    hdrs = glob([
+        "**/*.h"
+    ]),
+    includes = ["."],
+    visibility = ["//visibility:public"],
+)
+

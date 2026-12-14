@@ -1,0 +1,51 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_makefile",
+    srcs = glob([
+        "**/Makefile",
+        "**/Kbuild",
+        "**/*.c",
+        "**/*.h",
+    ]),
+)
+
+define_mgk_ddk_ko(
+    name = "gt9895_brl",
+    srcs = glob([
+        "sec_common_fn.c",
+        "sec_cmd.c",
+        "sec_tclm_v2.c",
+        "goodix_brl_i2c.c",
+        "goodix_ts_core.c",
+        "goodix_brl_hw.c",
+        "goodix_cfg_bin.c",
+        "goodix_ts_utils.c",
+        "goodix_brl_fwupdate.c",
+        "goodix_ts_gesture.c",
+        "goodix_ts_inspect.c",
+        "goodix_ts_tools.c",
+        "goodix_ts_cmd.c",
+    ]),
+    hdrs = glob(["**/*.h"]),
+    includes = ["include", "."],
+	copts = [
+        "-Wall",
+        "-Werror",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2/",
+    ],
+)

@@ -1,0 +1,54 @@
+#include $(src)/Kbuild-mtk-custom-env
+
+curr := platform/mtk_platform_common
+
+mali_kbase-y += $(curr)/mtk_platform_common.o
+ifeq ($(CONFIG_MALI_MTK_GPU_IDLE_STRESS_TEST),y)
+    mali_kbase-y += $(curr)/mtk_platform_gpu_idle_test.o
+endif ## CONFIG_MALI_MTK_GPU_IDLE_STRESS_TEST ##
+
+ccflags-y += -I$(srctree)/drivers/devfreq/
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/perf_common/
+ccflags-y += -I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/tinysys_scmi/
+ccflags-y += -Wno-unused-variable -Wno-unused-function
+
+ifeq ($(CONFIG_MALI_MTK_KBASE_MMU_PAGE_FAULT_COUNTER),y)
+    mali_kbase-y += $(curr)/mtk_platform_upf_counter.o
+endif ## CONFIG_MALI_MTK_KBASE_MMU_PAGE_FAULT_COUNTER ##
+
+ifeq ($(CONFIG_MALI_MTK_MEMTRACK),y)
+    mali_kbase-y += $(curr)/mtk_platform_memtrack.o
+endif ## CONFIG_MALI_MTK_MEMTRACK ##
+ifeq ($(CONFIG_MALI_MTK_WHITEBOX_MISSING_DOORBELL),y)
+    mali_kbase-y += $(curr)/mtk_platform_whitebox_missing_doorbell.o
+endif ## CONFIG_MALI_MTK_WHITEBOX_MISSING_DOORBELL ##
+
+ifeq ($(CONFIG_MTK_GPU_COMMON_DVFS_SUPPORT),y)
+    mali_kbase-y += $(curr)/mtk_platform_dvfs.o
+endif
+
+ifeq ($(CONFIG_MALI_MTK_GPU_DVFS_HINT_26M_LOADING),y)
+    mali_kbase-y += $(curr)/mtk_platform_dvfs_hint_26m_perf_cnting.o
+endif ## CONFIG_MALI_MTK_GPU_DVFS_HINT_26M_LOADING ##
+
+ifeq ($(CONFIG_MALI_MTK_WHITEBOX_GPU_POWER_TEST),y)
+    mali_kbase-y += $(curr)/mtk_platform_whitebox_gpu_power_test.o
+endif ## CONFIG_MALI_MTK_WHITEBOX_GPU_POWER_TEST ##
+
+ifeq ($(CONFIG_MALI_MTK_MEMORY_DEBUG),y)
+    mali_kbase-y += $(curr)/mtk_platform_debug_memory.o
+endif ## CONFIG_MALI_MTK_MEMORY_DEBUG ##
+
+ifeq ($(CONFIG_MALI_MTK_WHITEBOX_SYNC_UPDATE),y)
+    mali_kbase-y += $(curr)/mtk_platform_whitebox_sync_update.o
+endif ## CONFIG_MALI_MTK_WHITEBOX_SYNC_UPDATE ##
+
+ifeq ($(CONFIG_MALI_MTK_GPU_PMU),y)
+    mali_kbase-y += $(curr)/mtk_gpu_power_model_sspm_ipi.o
+    mali_kbase-y += $(curr)/mtk_ltr_pmu.o
+    mali_kbase-y += $(curr)/mtk_mfg_counter.o
+endif ## CONFIG_MALI_MTK_GPU_PMU ##
+
+ifeq ($(CONFIG_MALI_MTK_IRQ_OPTIMIZATION),y)
+    mali_kbase-y += $(curr)/mtk_platform_irq_optimization.o
+endif ## CONFIG_MALI_MTK_IRQ_OPTIMIZATION ##

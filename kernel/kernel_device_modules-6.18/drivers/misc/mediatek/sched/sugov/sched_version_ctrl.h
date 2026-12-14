@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+/*
+ * Copyright (c) 2022 MediaTek Inc.
+ */
+
+#ifndef _SCHED_VERSION_CTRL_H
+#define _SCHED_VERSION_CTRL_H
+
+#include <linux/cpufreq.h>
+
+enum _sched_version {
+	EAS_5_5 = 550,
+	EAS_5_5_1 = 551,
+	EAS_6_1 = 600,
+	EAS_6_5 = 650,
+	EAS_6_12 = 612,
+	EAS_6_18 = 618,
+};
+
+int init_sched_ctrl(struct device_node *eas_node);
+
+extern void legacy_api_support_set(bool value);
+extern bool legacy_api_support_get(void);
+
+extern bool sched_vip_enable_get(void);
+extern bool sched_gear_hints_enable_get(void);
+extern bool sched_updown_migration_enable_get(void);
+extern bool sched_skip_hiIRQ_enable_get(void);
+extern bool sched_post_init_util_enable_get(void);
+extern bool sched_percore_l3_bw_get(void);
+extern bool sched_dsu_pwr_enable_get(void);
+extern bool sched_dpt_v2_enable_get(void);
+extern void sched_dpt_v2_enable_set(unsigned int status);
+extern unsigned int sched_dpt_v2_swpm_mode_get(void);
+extern void sched_dpt_v2_swpm_mode_set(unsigned int);
+
+#endif /* _SCHED_VERSION_CTRL_H */

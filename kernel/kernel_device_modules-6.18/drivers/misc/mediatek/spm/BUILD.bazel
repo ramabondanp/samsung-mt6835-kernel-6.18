@@ -1,0 +1,118 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl","kernel_version",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_makefile",
+    srcs = glob([
+        "**/Makefile",
+        "**/Kbuild",
+        "**/*.c",
+        "**/*.h",
+    ]),
+)
+
+ddk_headers(
+	name = "MTK_INTERNAL_SPM_headers",
+	hdrs = glob(["**/*.h"]),
+	includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "MTK_INTERNAL_SPM",
+    srcs = [
+        "plat_k68/mtk_spm.c",
+        "plat_k68/mtk_spm_twam.c",
+		"plat_k68/mtk_spm_irq.c",
+        "plat_k68/mtk_spm_dram.c",
+        "plat_k68/mtk_spm_internal.c",
+		"plat_k68/mtk_spm_suspend.c",
+        "plat_k68/mtk_spm_suspend_process.c",
+        "plat_k68/mtk_sspm.c",
+		"plat_k68/mtk_spm_power.c",
+        "plat_k68/mtk_spm_fs.c",
+        "plat_k68/mtk_spm_utils.c",
+		"plat_k68/mtk_idle_cond_check.c",
+        "plat_k68/mtk_spm_idle.c",
+        "plat_k68/mtk_spm_vcore_dvfs.c",
+		"plat_k68/mtk_idle_module_plat.c",
+        "plat_k68/mtk_spm_resource_req_console.c",
+        "plat_k68/models/mtk_idle_dram.c",
+		"plat_k68/models/mtk_idle_syspll.c",
+		"plat_k68/models/mtk_idle_bus26m.c",
+		"common_v1/mtk_idle.c",
+		"common_v1/mtk_idle_select.c",
+		"common_v1/mtk_idle_internal.c",
+		"common_v1/mtk_idle_profile.c",
+		"common_v1/mtk_idle_twam.c",
+		"common_v1/mtk_spm_resource_req.c",
+		"common_v1/mtk_sleep.c",
+		"common_v1/mtk_sleep_init.c",
+		"common_v1/mtk_vcore_dvfs.c",
+		"common_v1/mtk_idle_module.c",
+		"common_v1/mtk_idle_export_legacy.c",
+		"common_v1/mtk_idle_fs/mtk_idle_sysfs.c",
+		"common_v1/mtk_idle_fs/mtk_lp_kernfs.c",
+		"common_v1/mtk_idle_fs/mtk_lp_sysfs.c",
+		"common_v1/mtk_idle_fs/mtk_lp_sysfs_procfs.c",
+    ],
+	includes = ["."],
+	hdrs = glob(["**/*.h",]),
+    copts = [
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/spm/common_v1",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/spm/plat_k68",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/ecci/port",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/cpuidle",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/dramc/mt6768",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v1",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/spm",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/base/power/eem_v2/mt6768/inc",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/smi",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/uart/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpufreq",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/thermal/inc/mach",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/dramc/mt6768",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mcdi/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/power_gs_v1",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/power_gs_v1/plat_k68",
+		"-I$(DEVICE_MODULES_PATH)/drivers/tee/teei/510/tz_driver/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/tee/teei/510/common/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpufreq_v1/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mdpm_v1",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/thermal/inc",
+    ],
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v1:sspm_v1".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/memory/mediatek:mtk_dramc".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/power_gs_v1:mtk_power_gs_v1".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/cpuidle:mtk_cpuidle".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_md_all".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/usb/usb20:musb_hdrc".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/clk/mediatek:clk-mt6768".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/clk/mediatek:clk-mt6768-pg".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/thermal:thermal_monitor".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/pinctrl/mediatek:pinctrl-mtk-common-v2_debug".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/aee/mrdump:mrdump".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/mdpm_v1:mtk_mdpm_v1".format(kernel_version),
+	],
+	local_defines = [
+		"USE_TINYSYS_SSPM_FOR_SPM",
+	],
+)

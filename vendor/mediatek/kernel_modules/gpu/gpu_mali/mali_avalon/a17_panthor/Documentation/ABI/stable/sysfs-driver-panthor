@@ -1,0 +1,23 @@
+What:		/sys/bus/platform/devices/[a-f0-9].panthor-arbitration/arbiter.[0-3]/partitions/partition[0-3]/assigned_access_windows
+Date:		TBD
+KernelVersion:	TBD
+Contact:	Arm Ltd.
+Description:
+		Configures the enabled access windows (AW) for this partition.
+		AWs that are not enabled will fail to probe with -ETIMEDOUT.
+
+What:		/sys/bus/platform/drivers/panthor/module/parameters/yield_now_enabled
+Date:		TBD
+KernelVersion:	TBD
+Contact:	Arm Ltd.
+Description:
+		Enable YIELD_NOW/YIELD_IDLE support. Default enabled.
+		This feature allows accelerating the switching of the GPU AWs
+		by requesting an active AW instance to stop using the GPU
+		immediately.
+
+		When `yield_timeout` has expired, the driver will treat the
+		situation as a `GPU_LOST`. The AW would have been forcefully
+		disconnected, resulting in the GPU not being available.
+		This scenario is not common but could occur when the GPU is
+		heavily loaded.

@@ -1,0 +1,13 @@
+/*
+ *  For doorbell irq_optimization definitions
+ */
+
+#ifndef _KBASE_CSF_DB_IRQ_OPTIMIZATION_DEFS_H_
+#define _KBASE_CSF_DB_IRQ_OPTIMIZATION_DEFS_H_
+
+/* IRQ_OPT_REQ register */
+#define GLB_REQ_IRQ_OPT_CSGIDLE_SHIFT 	(29)
+#define GLB_REQ_IRQ_OPT_CSGIDLE_MASK 	(1U << GLB_REQ_IRQ_OPT_CSGIDLE_SHIFT)
+
+
+#endif // _KBASE_CSF_DB_IRQ_OPTIMIZATION_DEFS_H_

@@ -1,0 +1,52 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl", "kernel_version",)
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS",)
+
+package(
+	default_visibility = [
+		"//visibility:public",
+	],
+)
+
+filegroup(
+	name = "ddk_kconfigs",
+	srcs = glob([
+		"**/Kconfig",
+	]),
+)
+
+filegroup(
+	name = "ddk_makefiles",
+	srcs = glob([
+		"**/Makefile",
+		"**/Kbuild",
+		"**/*.c",
+		"**/*.h"
+	]),
+)
+
+define_mgk_ddk_ko(
+	name = "mtk_upower",
+	srcs = [
+		"mtk_unified_power.c",
+		"mtk_unified_power_internal.c",
+		"mtk_unified_power_api.c",
+	],
+	conditional_srcs = {
+		"CONFIG_MTK_PLAT_POWER_MT6768": {
+			True: ["mtk_unified_power_plat.c"],
+		},
+	},
+	copts = [
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/upower",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/leakage_table_v2",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+	],
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/leakage_table_v2:mediatek_static_power".format(kernel_version),
+	] + (
+		["//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v1:sspm_v1".format(kernel_version)]
+		if "mt6768_overlay.config" in DEFCONFIG_OVERLAYS else []
+	),
+)

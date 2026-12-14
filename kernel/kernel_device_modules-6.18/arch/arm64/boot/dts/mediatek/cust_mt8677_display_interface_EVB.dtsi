@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Copyright (C) 2022 MediaTek Inc.
+ */
+
+&mtk_leds {
+	compatible = "mediatek,pwm-leds";
+	status = "disabled";
+
+	backlight {
+		led-mode = <5>;
+		force-dts = <1>;
+		pwm-config = <0 1 0 0 0>;
+		//pwms = <&disp_pwm 0 39385>;
+		max-brightness = <255>;
+		max-hw-brightness = <1023>;
+		pwm-names = "lcd-backlight";
+	};
+};
+
+&mtkfb {
+	pinctrl-names = "lcm_rst_out0_gpio",
+		"lcm_led_en0_gpio";
+	pinctrl-0 = <&mtkfb_pins_lcm_rst_out0_gpio>;
+	pinctrl-1 = <&mtkfb_pins_lcm_led_en0>;
+	status = "okay";
+};
+
+&pio {
+	mtkfb_pins_lcm_rst_out0_gpio: lcm-rst-out0-gpio {
+		pins-cmd-dat {
+			pinmux = <PINMUX_GPIO35__FUNC_GPIO35>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+	mtkfb_pins_lcm_led_en0: lcm-led-en0-gpio {
+		pins-cmd-dat {
+			pinmux = <PINMUX_GPIO105__FUNC_GPIO105>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+};
+
+&dsi0 {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+	panel1@0 {
+		compatible = "boe,jd9365da";
+		reg = <0>;
+		power-gpios = <&pio 105 0>;
+		reset-gpios = <&pio 35 0>;
+		pinctrl-names = "default";
+		port {
+			panel_in1: endpoint {
+				remote-endpoint = <&dsi_out>;
+			};
+		};
+	};
+	ports {
+		port {
+			dsi_out: endpoint {
+				remote-endpoint = <&panel_in1>;
+			};
+		};
+	};
+};
+
+&mipi_tx_config0 {
+	status = "okay";
+};
+
+//#include "mediatek/cust_mt8668_display_serdes_config.dtsi"

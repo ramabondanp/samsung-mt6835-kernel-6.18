@@ -1,0 +1,40 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl","kernel_version",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "mtk-kpd",
+    srcs = [
+        "mtk-kpd.c",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "mtk-pmic-keys",
+    srcs = [
+        "mtk-pmic-keys.c",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "mtk-pmic-keys-mt6661",
+    srcs = [
+        "mtk-pmic-keys-mt6661.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/regulator:mt6661-regulator".format(kernel_version),
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)

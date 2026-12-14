@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright (c) 2020 MediaTek Inc.
+ */
+
+#include <linux/kernel.h>
+
+#include "apusys_device.h"
+#include "mdw_trace.h"
+
+#include "mvpu_plat.h"
+#include "mvpu_sysfs.h"
+#include "mvpu31_request.h"
+#include "mvpu31_sec.h"
+#include "mvpu31_handler.h"
+#include "mvpu31_ipi.h"
+#include "mvpu31_valid.h"
+
+int mvpu31_validation(void *hnd)
+{
+	int ret = 0;
+	struct apusys_cmd_valid_handle *cmd_hnd;
+	struct apusys_cmdbuf *cmdbuf;
+
+	mdw_trace_begin("[MVPU] %s", __func__);
+
+	cmd_hnd = hnd;
+	if (cmd_hnd->session == NULL) {
+		pr_info("[MVPU][Sec] [ERROR] APUSYS_CMD_VALIDATE: session is NULL\n");
+		ret = -1;
+		goto END;
+	}
+	if (cmd_hnd->num_cmdbufs != GET_CMD_BUF_NUM) {
+		pr_info("[MVPU][Sec] [ERROR] %s get wrong num_cmdbufs: %d, should be %d\n",
+				__func__, cmd_hnd->num_cmdbufs, GET_CMD_BUF_NUM);
+		ret = -1;
+		goto END;
+	}
+
+	cmdbuf = cmd_hnd->cmdbufs;
+	if (cmdbuf[MVPU_CMD_INFO_IDX].size != sizeof(struct mvpu_request_v31)) {
+		pr_info("[MVPU][Sec] [ERROR] get wrong cmdbuf size: 0x%x, should be 0x%lx\n",
+				cmdbuf[MVPU_CMD_INFO_IDX].size,
+				sizeof(struct mvpu_request_v31));
+		ret = -1;
+		goto END;
+	}
+
+END:
+	mdw_trace_end();
+
+	return ret;
+}

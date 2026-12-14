@@ -1,0 +1,19 @@
+config MTK_PKVM_MKP
+	tristate "MTK pKVM mkp"
+	help
+	  A new option CONFIG_MTK_PKVM_MKP for the feature.
+	  This is used for printing log in pKVM(EL2). If you
+	  are not sure about whether to enable it or not,
+	  please set n.
+
+config MTK_PKVM_MKP_TEST
+	bool "pKVM MKP Test Functions"
+	depends on MTK_PKVM_MKP && !(KASAN_GENERIC || KASAN_SW_TAGS || GCOV_KERNEL)
+	default n
+	help
+	  Provide MKP test functions to verify whether the
+	  protection mechanism works. It contains functions to
+	  simulate attacks on the kernel text and rodata. If
+	  the protection works, the test will trigger OOPs
+	  after some trials. Please do not enable it on USER
+	  loads.

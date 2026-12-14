@@ -1,0 +1,30 @@
+/ {
+	fragment@model {
+		target-path = "/";
+		__overlay__ {
+			shub {
+				compatible = "shub";
+			};
+		};
+	};
+};
+
+/* /home/dpi/qb5_8814/workspace/P4_1716/android/kernel/kmodule/sensorhub/mtk/mt6835_shub/dts/sensorhub_mt6835_shub.a15x.dtsi */
+/ {
+	fragment@model {
+		target-path = "/";
+		__overlay__ {
+			shub {
+				acc-motor-coef = <5>;
+				acc-lsm6dsl-position = <5>;
+
+				mag-ak09918c-position = <4>;
+				mag-ak09918c-array = /bits/ 8 <107 92 1 13 125 171 0 130 208 54 239 126 70 28 247 232 5 28 81 249 194 2 217 145 10 77 255>;
+				light-position = /bits/ 32 <42 62 8 52 3 0>;
+				brightness-array-len = <11>;
+				brightness-array = /bits/ 32 <19 48 54 58 63 67 70 73 75 77 100>;
+				pressure-sw-offset = <(-28)>;
+			};
+		};
+	};
+};

@@ -1,0 +1,8 @@
+config MTK_MBRAINK_MT6995
+	tristate "Specify Mediatek MBRAINK Platform is MT6995"
+	depends on MTK_MBRAINK
+	help
+	  Select MediaTek MBraink Module Platform is MT6995
+	  for android MBrain feature.
+	  Set Y to select this feature for specific platform-mt6995.
+	  If unsure, set N to disable.

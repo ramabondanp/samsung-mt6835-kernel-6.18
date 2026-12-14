@@ -1,0 +1,290 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "srcs",
+    srcs = glob([
+          "**/Makefile",
+          "**/Kbuild",
+          "**/*.c",
+          "**/*.h",
+    ]),
+)
+
+define_mgk_ddk_ko(
+    name = "mt6357-accdet",
+    srcs = [
+        "mt6357-accdet.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6358-accdet",
+    srcs = [
+        "mt6358-accdet.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6359p-accdet",
+    srcs = [
+        "mt6359p-accdet.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6368-accdet",
+    srcs = [
+        "mt6368-accdet.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6377-accdet",
+    srcs = [
+        "mt6377-accdet.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+    ko_deps = [
+        "//kernel_device_modules-{}/sound/soc/samsung:snd-soc-sec-audio".format(kernel_version),
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/sound/soc/samsung:ddk_public_headers".format(kernel_version),
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6369-accdet",
+    srcs = [
+        "mt6369-accdet.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6681-accdet",
+    srcs = [
+        "mt6681-accdet.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/scp/rv:scp".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/soc/mediatek:mtk_tinysys_ipi".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/i2c/busses:i2c-mt65xx".format(kernel_version),
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/scp/include:scp_public_headers".format(kernel_version),
+    ],
+    includes = ["."],
+)
+
+ddk_headers(
+    name = "ddk_public_headers",
+    includes = [
+        ".",
+    ],
+    hdrs = [
+        "mt6359p-accdet.h",
+        "mt6338-accdet.h",
+        "mt6357-accdet.h",
+        "mt6358-accdet.h",
+        "mt6368-accdet.h",
+        "mt6369-accdet.h",
+        "mt6681-accdet.h",
+        "mt6681-private.h",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-mt6366",
+    srcs = [
+            "mt6358.c",
+            "mt6358.h",
+    ],
+    ko_deps = [
+            "//kernel_device_modules-{}/sound/soc/codecs:mt6358-accdet".format(kernel_version),
+            "//kernel_device_modules-{}/sound/soc/codecs/aw87xxx:snd-soc-aw87xxx".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-mt6368",
+    srcs = [
+            "mt6368.c",
+            "mt6368.h",
+    ],
+    ko_deps = [
+            "//kernel_device_modules-{}/drivers/mfd:mt6685-audclk".format(kernel_version),
+            "//kernel_device_modules-{}/sound/soc/codecs:mt6368-accdet".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-mt6369",
+    srcs = [
+        "mt6369.c",
+        "mt6369.h",
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+    ko_deps =[
+        "//kernel_device_modules-{}/drivers/mfd:mt6685-audclk".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs:mt6369-accdet".format(kernel_version),
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-mt6681",
+    srcs = [
+            "mt6681.c",
+            "mt6681.h",
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/mfd:mt6681-core".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/mfd:mt6685-audclk".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs:mt6681-accdet".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/i2c/busses:i2c-mt65xx".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mt6660",
+    srcs = [
+        "mt6660.c",
+    ],
+    hdrs = glob(["**/*.h"]),
+    ko_deps = [
+        "//kernel_device_modules-{}/sound/soc/mediatek/common:mtk-sp-spk-amp".format(kernel_version),
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/sound/soc/mediatek/common:ddk_public_headers".format(kernel_version),
+    ],
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-mt6358",
+    srcs = [
+            "mt6358.c",
+            "mt6358.h",
+    ],
+    ko_deps = [
+            "//kernel_device_modules-{}/sound/soc/codecs:mt6358-accdet".format(kernel_version),
+            "//kernel_device_modules-{}/sound/soc/codecs/aw87xxx:snd-soc-aw87xxx".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-mt6377",
+    srcs = [
+        "mt6377.c",
+        "mt6377.h",
+    ],
+	ko_deps = [
+            "//kernel_device_modules-{}/sound/soc/codecs:mt6377-accdet".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-cs35l43-i2c",
+    srcs = [
+        "cs35l43-i2c.c",
+        "cs35l43.c",
+        "cs35l43-tables.c",
+        "cs35l43.h",
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/sound/soc/codecs:snd-soc-wm-adsp".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs:snd-soc-cirrus-amp".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/firmware/cirrus:snd-soc-cs-dsp".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-cs35l43-spi",
+    srcs = [
+        "cs35l43-spi.c",
+        "cs35l43.c",
+        "cs35l43-tables.c",
+        "cs35l43.h",
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/sound/soc/codecs:snd-soc-wm-adsp".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/codecs:snd-soc-cirrus-amp".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/firmware/cirrus:snd-soc-cs-dsp".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "snd-soc-cirrus-amp",
+    srcs = [
+        "cirrus-amp.c",
+        "cirrus-bd.c",
+        "cirrus-cal.c",
+        "cirrus-pwr.c",
+        "cirrus-cal-cspl.c",
+        "cirrus-cal-cs35l43.c",
+        "bigdata_cs35l43_sysfs_cb.c",
+    ],
+    header_deps = [
+        "//kernel_device_modules-{}/sound/soc/samsung:ddk_public_headers".format(kernel_version),
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/sound/soc/codecs:snd-soc-wm-adsp".format(kernel_version),
+        "//kernel_device_modules-{}/sound/soc/samsung:snd-soc-sec-audio".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/firmware/cirrus:snd-soc-cs-dsp".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+define_mgk_ddk_ko(
+    name = "snd-soc-wm-adsp",
+    srcs = [
+        "wm_adsp.c",
+        "wm_adsp.h",
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/firmware/cirrus:snd-soc-cs-dsp".format(kernel_version),
+    ],
+    hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)

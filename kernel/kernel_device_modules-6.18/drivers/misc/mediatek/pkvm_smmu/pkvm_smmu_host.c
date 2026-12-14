@@ -1,0 +1,949 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright (c) 2024 MediaTek Inc.
+ */
+#include <linux/init.h>
+#include <linux/module.h>
+#include <linux/kernel.h>
+#include <linux/of_reserved_mem.h>
+#include <linux/of.h>
+#include <linux/of_platform.h>
+#include <asm/kvm_pkvm_module.h>
+#include <asm/kvm_host.h>
+#include <crypto/sha2.h>
+#include <linux/soc/mediatek/mtk_sip_svc.h>
+#include <pkvm_mgmt/pkvm_mgmt.h>
+#include "pkvm_smmu_host.h"
+
+#undef pr_fmt
+#define pr_fmt(fmt) "[PKVM_SMMU]: " fmt
+
+int kvm_nvhe_sym(smmu_hyp_init)(const struct pkvm_module_ops *ops);
+
+#define ksym_ref_addr_nvhe(x) \
+	((typeof(kvm_nvhe_sym(x)) *)(pkvm_el2_mod_va(&kvm_nvhe_sym(x))))
+int kvm_nvhe_sym(dummy_iommu_hyp_init)(const struct pkvm_module_ops *ops);
+// struct kvm_iommu_ops smmu_ops
+static int add_smmu_device_handler;
+/* Host share SMMU structure memory to HYP */
+int smmu_share;
+/* Host debug SMMU */
+int smmu_host_debug;
+/* SMMU VM info probe */
+static int smmu_vm_info_probe_handler;
+/* SMMU init function */
+static int mtk_iommu_init_start_handler;
+static int mtk_iommu_init_smmu_mem_handler;
+static int mtk_iommu_init_end_handler;
+/* SMMU finalise */
+static int smmu_finalize_handler;
+/* Map DVM MI register in to hypervisor */
+static int dvm_mi_handler;
+
+unsigned int smmu_device_num;
+
+/* Check substrings of compatible info match parameter str or not */
+enum smmu_id { SMMU_MM = 0, SMMU_APU, SMMU_SOC, SMMU_GPU, SMMU_ID_NUM };
+static bool fdt_node_check_compatible_contains(struct device_node *node,
+					       const char *str)
+{
+	size_t str_len = 0;
+	int compatible_idx;
+	uint32_t i, j;
+	int compatible_num = 0;
+	const char *compatible_str[20] = { NULL };
+
+	if (!node || !str)
+		return false;
+
+	str_len = strlen(str);
+	compatible_num = of_property_read_string_array(node, "compatible",
+			compatible_str, 20);
+
+	if (compatible_num < 0) {
+		pr_info("%s: Can't find compatible info in this node\n",
+				__func__);
+		return false;
+	}
+
+	for (compatible_idx = 0; compatible_idx < compatible_num;
+	     compatible_idx++) {
+		const char *prop_str = NULL;
+		size_t prop_len = 0;
+
+		prop_str = compatible_str[compatible_idx];
+		if (!prop_str)
+			continue;
+
+		prop_len = strlen(prop_str);
+		if (prop_len < str_len)
+			continue;
+
+		for (i = 0; i <= (prop_len - str_len); i++) {
+			if (prop_str[i] == str[0]) {
+				for (j = 1; j < (prop_len - i); j++) {
+					if (prop_str[i + j] != str[j])
+						break;
+					if (j == (str_len - 1))
+						return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+/* useing compatible content to define the dts node is belong with which
+ * subsys smmu
+ */
+static int get_smmu_index_from_fdt(struct device_node *node)
+{
+	if (fdt_node_check_compatible_contains(node, "mm-smmu"))
+		return SMMU_MM;
+
+	if (fdt_node_check_compatible_contains(node, "apu-smmu"))
+		return SMMU_APU;
+
+	if (fdt_node_check_compatible_contains(node, "soc-smmu"))
+		return SMMU_SOC;
+
+	if (fdt_node_check_compatible_contains(node, "gpu-smmu"))
+		return SMMU_GPU;
+
+	pr_info("%s: There isn't subsys info in the dts Node\n", __func__);
+	return -1;
+}
+
+#define NR_RTS_STR_ARRAY (50)
+#define NR_SID (255)
+#define IOMMU_DRIVER_MEM_PFN_MAX (100U)
+#define IPA_GRAN_1GB (0U)
+#define IPA_GRAN_2MB (1U)
+#define IPA_GRAN_4KB (2U)
+#define IPA_GRAN_MAX (3U)
+
+struct fmpt {
+	u64 *smpt;
+	u64 mem_order;
+};
+
+struct mpt {
+	/* Memory used by IOMMU driver */
+	struct fmpt fmpt[IOMMU_DRIVER_MEM_PFN_MAX];
+	u32 mem_block_num;
+};
+
+enum setup_vm_ops {
+	DEFAULT_VMID = 0,
+	VM_NO_MAP_MBLOCK,
+	S2_BYPASS_SID,
+	VMID,
+	SID,
+	IDENTITY_MAP_MODE,
+	IDENTITY_MAP,
+	IDENTITY_UNMAP,
+	IDENTITY_MAP_MBLOCK,
+	IDENTITY_UNMAP_MBLOCK,
+	IDENTITY_MAP_MBLOCK_EXCLUSIVE,
+	IPA_GRANULE,
+	DEFAULT_S2SH0_COH
+};
+
+static void all_vm_no_map_mblock(struct device_node *node)
+{
+	struct device_node *mblock_node = NULL;
+	const char *rts_string[NR_RTS_STR_ARRAY] = { NULL };
+	struct reserved_mem *rmem = NULL;
+	int nr_str = 0;
+
+	nr_str = of_property_read_string_array(
+		node, "vm-no-map-mblock", &rts_string[0], NR_RTS_STR_ARRAY);
+
+	if (nr_str < 0)
+		pr_info("%s: vm-no-map-mblock is none\n", __func__);
+	else {
+		for (int i = 0; i < nr_str; i++) {
+			mblock_node = of_find_compatible_node(NULL, NULL,
+							      rts_string[i]);
+			if (!mblock_node)
+				pr_info("%s :can't find %s reserve memory\n",
+				       rts_string[i], __func__);
+			else {
+				rmem = of_reserved_mem_lookup(mblock_node);
+				if (!rmem) {
+					pr_info("%s :invalid null rmem\n",
+						__func__);
+					continue;
+				}
+				pkvm_el2_mod_call(smmu_vm_info_probe_handler,
+						  VM_NO_MAP_MBLOCK, rmem->base,
+						  rmem->size);
+			}
+		}
+	}
+}
+
+static void s2_bypass_sid(struct device_node *node)
+{
+	unsigned int property_array[NR_SID] = { 0U };
+	int ret = 0;
+	int array_size = 0;
+
+	array_size = of_property_count_u32_elems(node, "s2-bypass-sid");
+
+	if (array_size < 0)
+		pr_info("%s: s2-bypass-sid property is none\n", __func__);
+	else {
+		ret = of_property_read_u32_array(node, "s2-bypass-sid",
+						 property_array, array_size);
+		if (ret < 0)
+			pr_info("%s: s2-bypass-sid is none\n", __func__);
+		else {
+			for (int i = 0; i < array_size; i++) {
+				pkvm_el2_mod_call(smmu_vm_info_probe_handler,
+						  S2_BYPASS_SID,
+						  property_array[i]);
+			}
+		}
+	}
+}
+
+static void default_s2sh0_coherent(struct device_node *node)
+{
+	int ret = 0;
+	unsigned int property_value = 0;
+
+	ret = of_property_read_u32(node, "default-s2sh0-coherent",
+				   &property_value);
+
+	if (ret)
+		pr_info("%s: default-s2sh0-coherent is none\n", __func__);
+	else {
+		pkvm_el2_mod_call(smmu_vm_info_probe_handler, DEFAULT_S2SH0_COH,
+				  property_value);
+	}
+}
+
+static void get_dram_range(phys_addr_t *phy_dram_start, phys_addr_t *phy_dram_size)
+{
+	struct device_node *memory = NULL;
+	const __be32 *memcell_buf = NULL;
+	int len = 0, ret = 0;
+	int array_size = 0;
+	unsigned long long property_array_64[4] = { 0ULL };
+
+	for_each_node_by_type (memory, "memory") {
+		memcell_buf = of_get_property(memory, "reg", &len);
+
+		if (!memcell_buf || len <= 0)
+			continue;
+		array_size = of_property_count_u64_elems(memory, "reg");
+		if (ARRAY_SIZE(property_array_64) < array_size)
+			return;
+		ret = of_property_read_u64_array(memory, "reg",
+						 property_array_64, array_size);
+
+		if (ret < 0)
+			continue;
+		*phy_dram_start = property_array_64[0];
+		*phy_dram_size = property_array_64[1];
+	}
+}
+
+static void vm_vmid_set(struct device_node *node, unsigned int *vmid)
+{
+	int ret;
+	unsigned int property_value = 0;
+
+	ret = of_property_read_u32(node, "vmid", &property_value);
+	if (ret)
+		pr_info("%s: vmid is none\n", __func__);
+	else {
+		*vmid = property_value;
+		pkvm_el2_mod_call(smmu_vm_info_probe_handler, VMID, *vmid);
+	}
+}
+
+static void vm_sid_set(struct device_node *node, unsigned int vmid)
+{
+	int array_size = 0;
+	int ret = 0;
+	unsigned int property_array[NR_SID] = { 0U };
+
+	array_size = of_property_count_u32_elems(node, "sid");
+
+	if (array_size < 0)
+		pr_info("%s: sid property is none\n", __func__);
+	else {
+		ret = of_property_read_u32_array(node, "sid", property_array,
+						 array_size);
+		if (ret < 0)
+			pr_info("%s: sid is none\n", __func__);
+		else {
+			for (int i = 0; i < array_size; i++) {
+				pkvm_el2_mod_call(smmu_vm_info_probe_handler,
+						  SID, vmid, property_array[i]);
+			}
+		}
+	}
+}
+
+static void vm_idmap_mode_set(struct device_node *node, unsigned int vmid)
+{
+	int ret;
+	unsigned int property_value = 0;
+
+	ret = of_property_read_u32(node, "identity-map-mode", &property_value);
+
+	if (ret)
+		pr_info("%s: identity-map-mode is none\n", __func__);
+	else
+		pkvm_el2_mod_call(smmu_vm_info_probe_handler, IDENTITY_MAP_MODE,
+				  vmid, property_value);
+}
+
+static void vm_idmap_set(struct device_node *node, unsigned int vmid,
+		  phys_addr_t phy_dram_start, phys_addr_t phy_dram_size)
+{
+	phys_addr_t base = 0, size = 0;
+	unsigned int property_size = 0, property_set, i, offset;
+
+	if (of_get_property(node, "identity-map", &property_size)) {
+		property_set = property_size / (sizeof(unsigned int) * 4);
+		for (i = 0; i < property_set; i++) {
+			offset = i * 2;
+			if (of_property_read_u64_index(node, "identity-map",
+						       offset, &base)) {
+				pr_info("%s: no base\n", __func__);
+				break;
+			}
+
+			if (of_property_read_u64_index(node, "identity-map",
+						       offset + 1, &size)) {
+				pr_info("%s: no size\n", __func__);
+				break;
+			}
+
+			/* The first map pte type is default identity_map_mode for dram range */
+			if (i == 0 && (base + size) > (phy_dram_start + phy_dram_size))
+				size = (phy_dram_start + phy_dram_size) - base;
+
+			pr_info("%s: region start = %llx ++%llx (phy_dram_start(%llx ++%llx)\n",
+				       __func__, base, size, phy_dram_start, phy_dram_size);
+
+			pkvm_el2_mod_call(smmu_vm_info_probe_handler,
+					  IDENTITY_MAP, vmid, base, size);
+		}
+	}
+}
+
+static void vm_idunmap_set(struct device_node *node, unsigned int vmid,
+		    phys_addr_t phy_dram_start, phys_addr_t phy_dram_size)
+{
+	phys_addr_t base = 0, size = 0;
+	unsigned int property_size = 0, property_set, i, offset;
+
+	if (of_get_property(node, "identity-unmap", &property_size)) {
+		property_set = property_size / (sizeof(unsigned int) * 4);
+		for (i = 0; i < property_set; i++) {
+			offset = i * 4;
+			if (of_property_read_u64_index(node, "identity-unmap",
+						       offset, &base))
+				break;
+			if (of_property_read_u64_index(node, "identity-unmap",
+						       offset + 1, &size))
+				break;
+
+			if (base < phy_dram_start) {
+				pr_info("%s: memory range is incorrect : region start = %llx < phy_dram_start(%llx)\n",
+				       __func__, base, phy_dram_start);
+				base = phy_dram_start;
+			}
+
+			if (size > phy_dram_size) {
+				pr_info("%s:memory range is incorrect : region size = %llx < phy_dram_size(%llx)\n",
+				       __func__, size, phy_dram_size);
+				size = phy_dram_size;
+			}
+			pkvm_el2_mod_call(smmu_vm_info_probe_handler,
+					  IDENTITY_UNMAP, vmid, base, size);
+		}
+	}
+}
+
+static void vm_idmap_mblock_set(struct device_node *node, unsigned int vmid)
+{
+	unsigned int i;
+	struct device_node *mblock_node;
+	const char *rts_string[NR_RTS_STR_ARRAY] = {};
+	struct reserved_mem *rmem = NULL;
+	int nr_str = 0;
+
+	nr_str = of_property_read_string_array(
+		node, "identity-map-mblock", &rts_string[0], NR_RTS_STR_ARRAY);
+
+	if (nr_str < 0)
+		pr_info("%s: identity-map-mblock is none\n", __func__);
+	else {
+		for (i = 0; i < nr_str; i++) {
+			mblock_node = of_find_compatible_node(NULL, NULL,
+							      rts_string[i]);
+			if (!mblock_node)
+				pr_info("%s: can't find %s reserve memory\n",
+				       __func__, rts_string[i]);
+			else {
+				rmem = of_reserved_mem_lookup(mblock_node);
+				if (rmem)
+					pkvm_el2_mod_call(
+						smmu_vm_info_probe_handler,
+						IDENTITY_MAP_MBLOCK, vmid,
+						rmem->base, rmem->size);
+			}
+		}
+	}
+}
+
+static unsigned int get_pgt_granule(struct device_node *node)
+{
+	unsigned int ipa_granule = IPA_GRAN_1GB;
+	int ret;
+
+	ret = of_property_read_u32(node, "ipa-granule", &ipa_granule);
+
+	if (ret) {
+		ipa_granule = IPA_GRAN_1GB;
+		pr_info("%s: ipa-granule is default 1GB\n", __func__);
+	} else {
+		if (ipa_granule == IPA_GRAN_2MB)
+			pr_info("%s: ipa-granule is 2MB\n", __func__);
+		else if (ipa_granule == IPA_GRAN_4KB)
+			pr_info("%s: ipa-granule is 4KB\n", __func__);
+		else
+			pr_info("%s: ipa-granule is 1GB\n", __func__);
+	}
+	return ipa_granule;
+}
+
+static unsigned int smmu_vm_info_probe(void)
+{
+	struct device_node *node;
+	phys_addr_t phy_dram_start = 0, phy_dram_size = 0;
+	unsigned int vm_num, vmid = 0, ipa_granule;
+
+	/* VM common info */
+	node = of_find_compatible_node(NULL, NULL, "mtk,smmu-hyp-vms");
+
+	if (!node) {
+		pr_info("%s: search smmu-hyp-vms failed\n", __func__);
+		return 0;
+	}
+
+	all_vm_no_map_mblock(node);
+	s2_bypass_sid(node);
+	default_s2sh0_coherent(node);
+	get_dram_range(&phy_dram_start, &phy_dram_size);
+
+	/* set each vm specific info */
+	vm_num = 0;
+	for_each_compatible_node (node, NULL, "mtk,smmu-vm") {
+		if (!node) {
+			pr_info("%s: can't find smmu-vm node\n", __func__);
+			return 0;
+		}
+		ipa_granule = get_pgt_granule(node);
+		/* Probe vm info and provide those info to HYP */
+		vm_vmid_set(node, &vmid);
+		vm_sid_set(node, vmid);
+		vm_idmap_mode_set(node, vmid);
+		vm_idmap_set(node, vmid, phy_dram_start, phy_dram_size);
+		vm_idunmap_set(node, vmid, phy_dram_start, phy_dram_size);
+		vm_idmap_mblock_set(node, vmid);
+		/* set vm ipa page table mapping granule */
+		pkvm_el2_mod_call(smmu_vm_info_probe_handler, IPA_GRANULE, vmid,
+				  ipa_granule);
+		if (vm_num < VMID_MAX)
+			vm_num++;
+	}
+
+	return vm_num;
+}
+
+static unsigned long long mpool_mem_calculate(unsigned int vm_num)
+{
+	unsigned long long num_4k_pages = 0;
+	phys_addr_t phy_dram_start = 0, phy_dram_size = 0;
+
+	get_dram_range(&phy_dram_start, &phy_dram_size);
+	/* MTK smmu support 4K page table granule */
+	if ((phy_dram_start != 0) && (phy_dram_size != 0)) {
+		/* level 1 page table */
+		num_4k_pages = 1;
+		/* level 2 page table */
+		num_4k_pages += phy_dram_size / SZ_1G;
+		/* level 3 page table */
+		num_4k_pages += phy_dram_size / SZ_2M;
+	} else {
+		pr_info("%s: phy_dram_start or phy_dram_size is zero\n",
+		       __func__);
+		return 0;
+	}
+	num_4k_pages *= vm_num;
+	/* MTK smmu subsys real cmdq and global ste memory */
+	num_4k_pages += (SZ_2M / SZ_4K);
+	num_4k_pages += (SZ_64K / SZ_4K);
+	return num_4k_pages;
+}
+
+static bool device_reg_probe(struct device_node *node, unsigned int *reg_start, unsigned int *reg_size)
+{
+	int array_size = 0;
+	unsigned int reg_range = 0U, reg[8] = { 0U };
+
+	array_size = of_property_count_u32_elems(node, "reg");
+	if (array_size < 0)
+		return false;
+
+	if (of_property_read_u32_array(node, "reg", reg, array_size)) {
+		pr_info("%s: read reg value fail\n", __func__);
+		return false;
+	}
+
+	/* Add up device's reg size */
+	for (int j = 3; j < array_size; j = j + 4) {
+		if (reg_range > (UINT_MAX - reg[j])) {
+			pr_err("%s: reg size overflow\n", __func__);
+			return false;
+		}
+		reg_range += reg[j];
+	}
+
+	*reg_start = reg[1];
+	*reg_size = reg_range;
+
+	return true;
+}
+
+static bool device_smmu_reg_probe(struct device_node *node,
+				  unsigned int *reg_start,
+				  unsigned int *reg_size,
+				  unsigned int *wp_reg_offset)
+{
+	int array_size = 0;
+	unsigned int reg_range = 0U, reg[8] = { 0U };
+
+	array_size = of_property_count_u32_elems(node, "reg");
+	if (array_size < 0)
+		return false;
+
+	if (of_property_read_u32_array(node, "reg", reg, array_size)) {
+		pr_info("%s: read reg value fail\n", __func__);
+		return false;
+	}
+
+	/* Add up device's reg size */
+	for (int j = 3; j < array_size; j = j + 4) {
+		if (reg_range > (UINT_MAX - reg[j])) {
+			pr_err("%s: reg size overflow\n", __func__);
+			return false;
+		}
+		reg_range += reg[j];
+	}
+
+	/* wp_reg_offset = wp_base - smmu_base */
+	*wp_reg_offset = reg[5] - reg[1];
+	*reg_start = reg[1];
+	*reg_size = reg_range;
+	return true;
+}
+
+static void dvm_mi_info_probe(void)
+{
+	struct device_node *node = NULL;
+	unsigned int reg_start_addr = 0U, reg_size = 0U;
+
+	/* DVM MI info */
+	node = of_find_compatible_node(NULL, NULL, "mediatek,dvm-mi");
+	if (!node) {
+		pr_info("%s: dvm mi node can not be found\n", __func__);
+		return;
+	}
+
+	if (device_reg_probe(node, &reg_start_addr, &reg_size)) {
+		pkvm_el2_mod_call(dvm_mi_handler,
+				reg_start_addr, reg_size);
+	}
+}
+
+static bool pctrl_enable(void)
+{
+	bool pctrl_en = false;
+	void __iomem *pctrl_base;
+	struct device_node *node = NULL;
+	unsigned int reg_start_addr = 0U, reg_size = 0U;
+
+	/* PCTRL register info probe */
+	node = of_find_compatible_node(NULL, NULL, "mediatek,emi-pctrl");
+	if (!node) {
+		pr_info("%s: pctrl node can not be found\n", __func__);
+		return pctrl_en;
+	}
+
+	if(!device_reg_probe(node, &reg_start_addr, &reg_size)) {
+		pr_info("%s: pctrl register probe fail\n", __func__);
+		return pctrl_en;
+	}
+
+	pctrl_base = ioremap(reg_start_addr, reg_size);
+	if (!pctrl_base) {
+		pr_info("%s: ioremap pctrl reg fail\n", __func__);
+		return pctrl_en;
+	}
+
+	/* PCTRL enable check */
+	if ((readl(pctrl_base + PCTRL_CON0) & ACP_SWITCH_LOCK_EN) &&
+	    ((readl(pctrl_base + PCTRL_CON2) & SSYS3_SWITCH_MASK) == 0)) {
+		pctrl_en = true;
+		pr_info("%s: PCTRL_CON0: %x, PCTRL_CON2: %x\n", __func__,
+			readl(pctrl_base + PCTRL_CON0),
+			readl(pctrl_base + PCTRL_CON2));
+	} else
+		pr_info("%s: pctrl is disabled\n", __func__);
+
+	iounmap(pctrl_base);
+	return pctrl_en;
+}
+
+static bool is_device_coherent(struct device_node *node)
+{
+	if (of_property_read_bool(node, "dma-coherent"))
+		return true;
+
+	return false;
+}
+
+static struct device_node *get_dev_node_by_alias(struct device_node *alias_node, unsigned int i)
+{
+	char name[64] = "";
+	const char *path = NULL;
+	struct device_node *node = NULL;
+
+	if (snprintf(name, 64, "mtksmmu%d", i) < 0)
+		return node;
+
+	if(!of_property_read_string(alias_node, name, &path))
+		node = of_find_node_by_path(path);
+	else
+		pr_info("%s: search device node by aliases name :%s fail\n",  __func__, name);
+	return node;
+}
+
+static void smmu_device_probe(void)
+{
+	struct device_node *node = NULL, *alias_node = NULL;
+	unsigned int reg_start = 0U, reg_size = 0U, wp_reg_offset = 0U;
+	bool dma_coherent = false;
+	int smmu_dev_id = 0;
+
+	alias_node = of_find_node_by_path("/aliases");
+
+	if (!alias_node) {
+		pr_info("%s: search alias fail\n", __func__);
+		return;
+	}
+
+	for (unsigned int i = 0; i < SMMU_ID_NUM; i++) {
+		node = get_dev_node_by_alias(alias_node, i);
+		if (!node) {
+			pr_info("%s: search device node by path fail\n", __func__);
+			continue;
+		}
+
+		if (device_smmu_reg_probe(node, &reg_start, &reg_size,
+					  &wp_reg_offset)) {
+			smmu_dev_id = get_smmu_index_from_fdt(node);
+			if (smmu_dev_id < 0)
+				continue;
+
+			dma_coherent = is_device_coherent(node);
+			pkvm_el2_mod_call(add_smmu_device_handler, reg_start,
+					  reg_size, dma_coherent, smmu_dev_id,
+					  wp_reg_offset);
+		}
+	}
+}
+
+static void smmu_setup_hvc(void)
+{
+	add_smmu_device_handler = pkvm_register_el2_mod_call(
+		kvm_nvhe_sym(add_smmu_device));
+
+	smmu_vm_info_probe_handler = pkvm_register_el2_mod_call(
+		kvm_nvhe_sym(setup_vm));
+
+	mtk_iommu_init_start_handler =
+		pkvm_register_el2_mod_call(kvm_nvhe_sym(mtk_iommu_init_start));
+
+	mtk_iommu_init_smmu_mem_handler = pkvm_register_el2_mod_call(
+		kvm_nvhe_sym(mtk_iommu_init_smmu_mem));
+
+	mtk_iommu_init_end_handler =
+		pkvm_register_el2_mod_call(kvm_nvhe_sym(mtk_iommu_init_end));
+
+	smmu_finalize_handler = pkvm_register_el2_mod_call(
+		kvm_nvhe_sym(smmu_finalize));
+	dvm_mi_handler = pkvm_register_el2_mod_call(
+		kvm_nvhe_sym(dvm_mi_reg_mapping));
+}
+
+static void smmu_host_hvc(void)
+{
+	struct arm_smccc_res res;
+
+	/* register function of host share smmu structure to hyp into HYP */
+	smmu_share = pkvm_register_el2_mod_call(kvm_nvhe_sym(mtk_smmu_share));
+	arm_smccc_1_1_smc(SMC_ID_MTK_PKVM_ADD_HVC,
+			  SMC_ID_MTK_PKVM_SMMU_MEM_SHARE, smmu_share, 0, 0, 0,
+			  0, &res);
+	/* register host smmu debug function into HYP */
+	smmu_host_debug = pkvm_register_el2_mod_call(
+		kvm_nvhe_sym(mtk_smmu_host_debug));
+	arm_smccc_1_1_smc(SMC_ID_MTK_PKVM_ADD_HVC,
+			  SMC_ID_MTK_PKVM_SMMU_DEBUG_DUMP, smmu_host_debug, 0,
+			  0, 0, 0, &res);
+}
+
+static void smmu_alloc_memory(struct mpt *mpt, unsigned long long target_page_counts,
+		       unsigned long long *acc_page_num)
+{
+	/* allocate memory from 2M contious memory to 4KB contious memory */
+	for (int page_order = 9; page_order >= 0; page_order--) {
+		unsigned long addr = 0UL;
+		unsigned long long remaining_pages;
+
+		if (*acc_page_num >= target_page_counts)
+			break;
+
+		remaining_pages = target_page_counts - *acc_page_num;
+		if (remaining_pages < (1ULL << page_order)) {
+			pr_info("%s: left %#llx < request page  %#llx\n",
+				__func__, remaining_pages,
+				(1ULL << page_order));
+			continue;
+		}
+		addr = __get_free_pages(GFP_KERNEL, page_order);
+
+		if (addr) {
+			if (mpt->mem_block_num < IOMMU_DRIVER_MEM_PFN_MAX) {
+				mpt->fmpt[mpt->mem_block_num].smpt =
+					(u64 *)addr;
+				mpt->fmpt[mpt->mem_block_num].mem_order =
+					page_order;
+				*acc_page_num += (1ULL << page_order);
+				mpt->mem_block_num++;
+			} else
+				pr_info("%s: invalid mem_block_num %#x\n",
+					__func__, mpt->mem_block_num);
+			break;
+		}
+		pr_info("%s: get page_order %#x fail\n", __func__, page_order);
+	}
+}
+
+static void free_mpool_mem(struct mpt *mpt)
+{
+	unsigned int i;
+	unsigned long addr;
+
+	if (mpt == NULL) {
+		pr_info("%s: invalid mpt\n", __func__);
+		return;
+	}
+	if (mpt->mem_block_num >= IOMMU_DRIVER_MEM_PFN_MAX) {
+		pr_info("%s: invalid mem_block_num %#x\n", __func__,
+			mpt->mem_block_num);
+		return;
+	}
+	for (i = 0; i < mpt->mem_block_num; i++) {
+		u64 mem_order = mpt->fmpt[i].mem_order;
+
+		addr = (u64)mpt->fmpt[i].smpt;
+
+		if (addr) {
+			/* mem_order is validated to be 0-9 during allocation */
+			if (mem_order > INT_MAX) {
+				pr_info("%s: invalid mem_order %#llx\n",
+					__func__, mem_order);
+				continue;
+			}
+			free_pages(addr, (unsigned int)mem_order);
+		}
+	}
+}
+
+static unsigned long smmu_mpool_mem_allocate(struct mpt *mpt,
+				      unsigned long long target_page_counts)
+{
+	unsigned long addr;
+	unsigned long pfn;
+	unsigned long long acc_page_num = 0;
+
+	if (sizeof(*mpt) > PAGE_SIZE) {
+		pr_info("%s: mpt size %lx bigger than PAGE_SIZE\n", __func__, sizeof(*mpt));
+		pr_info("%s: struct fmpt size %lx\n", __func__, sizeof(struct fmpt));
+		return 0;
+	}
+	addr = get_zeroed_page(GFP_KERNEL);
+
+	if (!addr) {
+		pr_info("%s: alloc page fail\n", __func__);
+		return 0;
+	}
+
+	mpt = (struct mpt *)addr;
+	mpt->mem_block_num = 0;
+
+	if (target_page_counts == 0)
+		return 0;
+
+	pr_info("%s: target_page_counts %#llx\n", __func__, target_page_counts);
+
+	while (acc_page_num < target_page_counts) {
+		if (mpt->mem_block_num >= IOMMU_DRIVER_MEM_PFN_MAX) {
+			pr_info("%s: mpt->mem_block_num: %#x over IOMMU_DRIVER_MEM_PFN_MAX: %#x. Target_page_counts %#llx but, only allocated %#llx pages\n",
+			       __func__, mpt->mem_block_num,
+			       IOMMU_DRIVER_MEM_PFN_MAX, target_page_counts,
+			       acc_page_num);
+			break;
+		}
+		smmu_alloc_memory(mpt, target_page_counts, &acc_page_num);
+	}
+	pfn = virt_to_pfn(mpt);
+	return pfn;
+}
+
+static int mtk_kvm_arm_smmu_v3_init(void)
+{
+	int ret;
+	pkvm_handle_t hyp_drv_id;
+	unsigned long ul_ret;
+
+	ret = kvm_iommu_register_hyp_ops(ksym_ref_addr_nvhe(smmu_ops), &hyp_drv_id);
+	if (ret) {
+		pr_info("kvm_iommu_init_hyp ret=%d\n", ret);
+		return ret;
+	}
+	ul_ret = pkvm_el2_mod_call(smmu_finalize_handler);
+	if (ul_ret > INT_MAX) {
+		pr_info("smmu_finalize_handler ret(overflow)=%lu\n", ul_ret);
+		return -ERANGE;
+	}
+	ret = (int)ul_ret;
+	if (ret)
+		pr_info("smmu_finalize_handler ret=%d\n", ret);
+
+	return ret;
+}
+
+//static pkvm_handle_t mtk_kvm_arm_smmu_v3_id_by_of(struct device_node *np)
+//{
+//	return 0;
+//}
+
+struct kvm_iommu_driver kvm_smmu_v3_ops = {
+	.init_driver = mtk_kvm_arm_smmu_v3_init,
+	//.get_iommu_id_by_of  = mtk_kvm_arm_smmu_v3_id_by_of,
+};
+
+static int __init smmu_nvhe_init(void)
+{
+	int ret;
+	unsigned int vm_num;
+	unsigned long long target_page_counts;
+	unsigned long pfn, debug_mode = 0;
+	struct mpt *mpt = NULL;
+	int i;
+
+	if (!is_protected_kvm_enabled()) {
+		pr_info("Skip pKVM smmu init, cause pKVM is not enabled\n");
+		return 0;
+	}
+	ret = pkvm_load_el2_module(kvm_nvhe_sym(smmu_hyp_init));
+
+	if (ret) {
+		pr_info("%s: smmu hyp module init skip, because deprivilege\n",
+		       __func__);
+		return 0;
+	}
+
+	/* pKVM sMMU HVC handler */
+	pr_debug("%s: smmu_hvc_setup start\n", __func__);
+	smmu_setup_hvc();
+	/* setup smmu vm info */
+	pr_debug("%s: smmu_vm_info_probe start\n", __func__);
+	vm_num = smmu_vm_info_probe();
+	/* alloc mpool mem */
+	pr_debug("%s: mpool_mem_calculate start\n", __func__);
+	target_page_counts = mpool_mem_calculate(vm_num);
+	/* Allocate memory from body system for smmu mpool*/
+	pr_debug("%s: smmu_mpool_mem_allocate start\n", __func__);
+	pfn = smmu_mpool_mem_allocate(mpt, target_page_counts);
+	if (pfn == 0)
+		goto free_mem;
+
+#if IS_ENABLED(CONFIG_MTK_PKVM_SMMU_DEBUG)
+	debug_mode = SMMU_DEBUG_MODE_EN;
+#endif
+	/*
+	 * mtk_iommu_init (_strat/_smmu_mem/_end) partial initial
+	 * to avoid long stall in el2.
+	 *
+	 * mtk_iommu_init_start: prepare mpool
+	 */
+	pr_debug("%s: mtk_iommu_init_handler start\n", __func__);
+	ret = pkvm_el2_mod_call(mtk_iommu_init_start_handler, pfn, debug_mode);
+	if (ret) {
+		pr_info("%s: smmu init start fail, ret = %d\n", __func__, ret);
+		goto free_mem;
+	}
+
+	/* mtk_iommu_init_smmu_mem: 3 times for small partial initial */
+	pr_info("%s: mtk_iommu_init_smmu_mem_handler called\n", __func__);
+	for (i = 0; i < 3; i++) {
+		ret = pkvm_el2_mod_call(mtk_iommu_init_smmu_mem_handler);
+		if (ret) {
+			pr_info("%s: smmu init mem fail, ret = %d\n", __func__,
+				ret);
+			goto free_mem;
+		}
+	}
+	/* mtk_iommu_init_end: flush mpool */
+	pr_info("%s: mtk_iommu_init_end_handler called\n", __func__);
+	ret = pkvm_el2_mod_call(mtk_iommu_init_end_handler, pfn);
+	if (ret) {
+		pr_info("%s: smmu init end fail, ret = %d\n", __func__, ret);
+		goto free_mem;
+	}
+
+	/* Only in the pctrl enable case, turn on DVM feature */
+	if (pctrl_enable()) {
+		/* get dvm mi register and map into hypervisor */
+		dvm_mi_info_probe();
+	}
+
+	/* get smmu dts info */
+	smmu_device_probe();
+	/* If we reached here, all hyp smmu setting done */
+	pr_info("%s: HYP SMMU init done\n", __func__);
+	/* register hvc for host intact with hypervisor smmu */
+	smmu_host_hvc();
+	ret = kvm_iommu_register_driver(&kvm_smmu_v3_ops, 0);
+	if (ret)
+		pr_info("%s: register kvm_smmu_v3_ops fail\n", __func__);
+
+	return 0;
+free_mem:
+	pr_info("%s: free_mpool_mem called\n", __func__);
+	free_mpool_mem(mpt);
+	return ret;
+}
+module_init(smmu_nvhe_init);
+MODULE_LICENSE("GPL");

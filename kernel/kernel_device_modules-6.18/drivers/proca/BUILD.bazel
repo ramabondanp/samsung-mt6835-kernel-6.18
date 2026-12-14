@@ -1,0 +1,200 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+genrule(
+    name = "proca_certificate_asn1_gen",
+    srcs = [
+        "proca_src/proca_certificate.asn1",
+        "//kernel-6.18:all_headers", 
+    ],
+    outs = [
+        "proca_src/proca_certificate.asn1.c",
+        "proca_src/proca_certificate.asn1.h",
+    ],
+    tools = ["//kernel-6.18:asn1_compiler"],
+    cmd = "$(location //kernel-6.18:asn1_compiler) $(location proca_src/proca_certificate.asn1) $(location proca_src/proca_certificate.asn1.c) $(location proca_src/proca_certificate.asn1.h)",
+)
+
+ddk_headers(
+    name = "generated_asn1_headers",
+    hdrs = [":proca_certificate_asn1_gen"],
+    includes = ["proca_src"], # Allows #include "proca_certificate.asn1.h"
+)
+
+genrule(
+    name = "proca_certificate_db_asn1_gen",
+    srcs = [
+        "proca_src/proca_certificate_db.asn1",
+        "//kernel-6.18:all_headers", 
+    ],
+    outs = [
+        "proca_src/proca_certificate_db.asn1.c",
+        "proca_src/proca_certificate_db.asn1.h",
+    ],
+    tools = ["//kernel-6.18:asn1_compiler"],
+    cmd = "$(location //kernel-6.18:asn1_compiler) $(location proca_src/proca_certificate_db.asn1) $(location proca_src/proca_certificate_db.asn1.c) $(location proca_src/proca_certificate_db.asn1.h)",
+)
+
+genrule(
+    name = "merged_kconfig_gen",
+    srcs = [
+        "proca_src/Kconfig",
+        "proca_src/gaf/Kconfig",
+    ],
+    outs = ["proca_src/Kconfig.merged"],
+    cmd = "cat $(location proca_src/Kconfig) $(location proca_src/gaf/Kconfig) > $@",
+)
+
+ddk_headers(
+    name = "generated_asn1_db_headers",
+    hdrs = [":proca_certificate_db_asn1_gen"],
+    includes = ["proca_src"],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/proca_src/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_src",
+    srcs = glob([
+        "**/proca_src/Makefile",
+        "**/proca_src/Kbuild",
+        "**/proca_src/*.c",
+        "**/proca_src/*.h",
+        "**/proca_src/*.S",
+        "**/proca_src/*.asn1",
+        "**/proca_src/*.der",
+    ]),
+)
+
+ddk_headers(
+    name = "proca_public_headers",
+    hdrs = glob([
+        "proca_src/*.h",
+    ]),
+)
+
+ddk_headers(
+    name = "kernel_internal_headers",
+    hdrs = [
+        "//kernel-6.18:fs/mount.h",
+    ],
+)
+
+# GKI 2.0 compatible version with S_OS and database
+define_mgk_ddk_ko(
+    name = "proca",
+    srcs = [
+        "proca_src/proca_identity.c",
+        "proca_src/proca_fcntl.c",
+        "proca_src/proca_task_descr.c",
+        "proca_src/proca_table.c",
+        "proca_src/proca_config.c",
+        "proca_src/proca_certificate.c",
+        "proca_src/proca_certificate.asn1.c",
+        "proca_src/proca_certificate_db.asn1.c",
+        "proca_src/proca_cert_builtin.S",
+        "proca_src/s_os/proca_lsm.c",
+        "proca_src/s_os/proca_vfs.c",
+        "proca_src/s_os/proca_audit.c",
+        "proca_src/s_os/proca_certificate_db.c",
+        "proca_src/s_os/proca_certificate_dev.c",
+        "proca_src/s_os/proca_keyring.c",
+        "proca_src/s_os/proca_storage_db.c",
+        "proca_src/s_os/proca_tint_dev.c",
+        "proca_src/gaf/gaf_v6.c",
+    ],
+    kconfig = ":merged_kconfig_gen",
+    defconfig = "proca_src/proca_defconfig",
+    header_deps = [
+        ":kernel_internal_headers",
+        ":generated_asn1_headers",
+        ":generated_asn1_db_headers",
+        "//kernel_device_modules-{}/drivers/five:five_public_headers".format(kernel_version),
+    ],
+    hdrs = glob([
+        "proca_src/*.h",
+        "proca_src/*.der",
+        "proca_src/gaf/*.h",
+        "proca_src/s_os/*.h",
+    ]),
+    copts = [
+        "-Werror",
+        "-Wformat",
+        "-DCONFIG_PROCA_DDK_BUILD",
+    ],
+    includes = [
+        "proca_src",
+        "proca_src/gaf",
+        "proca_src/s_os",
+    ],
+    out = "proca.ko",
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/five:five".format(kernel_version),
+    ],
+)
+
+# GKI 2.0 compatible userdebug version with S_OS and database
+define_mgk_ddk_ko(
+    name = "proca_debug",
+    srcs = [
+        "proca_src/proca_identity.c",
+        "proca_src/proca_fcntl.c",
+        "proca_src/proca_task_descr.c",
+        "proca_src/proca_table.c",
+        "proca_src/proca_config.c",
+        "proca_src/proca_certificate.c",
+        "proca_src/proca_certificate.asn1.c",
+        "proca_src/proca_certificate_db.asn1.c",
+        "proca_src/proca_cert_builtin.S",
+        "proca_src/s_os/proca_lsm.c",
+        "proca_src/s_os/proca_vfs.c",
+        "proca_src/s_os/proca_audit.c",
+        "proca_src/s_os/proca_certificate_db.c",
+        "proca_src/s_os/proca_certificate_dev.c",
+        "proca_src/s_os/proca_keyring.c",
+        "proca_src/s_os/proca_storage_db.c",
+        "proca_src/s_os/proca_tint_dev.c",
+        "proca_src/gaf/gaf_v6.c",
+    ],
+    kconfig = ":merged_kconfig_gen",
+    defconfig = "proca_src/proca_debug_defconfig",
+    header_deps = [
+        ":kernel_internal_headers",
+        ":generated_asn1_headers",
+        ":generated_asn1_db_headers",
+        "//kernel_device_modules-{}/drivers/five:five_public_headers".format(kernel_version),
+    ],
+    hdrs = glob([
+        "proca_src/*.h",
+        "proca_src/*.der",
+        "proca_src/gaf/*.h",
+        "proca_src/s_os/*.h",
+    ]),
+    copts = [
+        "-Werror",
+        "-Wformat",
+        "-DCONFIG_PROCA_DDK_BUILD",
+    ],
+    includes = [
+        ".",
+        "proca_src",
+        "proca_src/gaf",
+        "proca_src/s_os",
+    ],
+    out = "proca_debug.ko",
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/five:five_debug".format(kernel_version),
+    ],
+)

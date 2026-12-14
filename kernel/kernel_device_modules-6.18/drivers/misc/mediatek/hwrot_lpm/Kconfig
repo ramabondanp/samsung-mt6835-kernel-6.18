@@ -1,0 +1,11 @@
+#
+# hwrot_lpm
+#
+
+config MTK_HWROT_LPM_SUPPORT
+	tristate "Specify Interface Support iSE low power control"
+	help
+	  support HWRoT power control
+	  Set Y to enable this feature.
+	  If unsure,
+	  Set N to stay with legancy feature.

@@ -1,0 +1,234 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl","kernel_version",)
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+	name = "srcs",
+	srcs = glob([
+		"**/Makefile",
+		"**/Kbuild",
+		"**/*.c",
+		"**/*.h",
+	]),
+)
+
+filegroup(
+	name="ddk_kconfigs",
+	srcs = glob([
+		"**/Kconfig",
+	]),
+)
+
+ddk_headers(
+	name = "cpufreq_sugov_ext_headers",
+	includes = ["."],
+	hdrs = glob(["**/*.h"]),
+)
+
+define_mgk_ddk_ko(
+    name = "mtk_sched_hal",
+	srcs = [
+		"hal/src/hal_main.c",
+		"hal/src/hal_base.c",
+		"hal/src/hal_sysfs.c",
+		"hal/src/hal_cpu.c",
+    ],
+    includes = [
+		".",
+		"hal/include",
+    ],
+    hdrs = glob([
+    	"hal/include/*.h",
+    ]),
+    header_deps = [
+    	"//kernel_device_modules-{}/drivers/misc/mediatek/mcupm:mcupm_public_headers".format(kernel_version),
+    ],
+	ko_deps = [
+        "//kernel_device_modules-{}/drivers/thermal/mediatek:thermal_interface".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/soc/mediatek:mtk_tinysys_ipi".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/mcupm/v3:mcupm".format(kernel_version),
+    ],
+    copts = [
+		"-Wall",
+		"-Werror",
+		"-I$(srctree)/include",
+		"-I$(srctree)/kernel/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/thermal/mediatek",
+		"-I$(DEVICE_MODULES_PATH)/include/linux/soc/mediatek",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "cpufreq_sugov_ext",
+	conditional_srcs = {
+		"CONFIG_MTK_GEARLESS_SUPPORT":{
+			True:["mtk_energy_model/v3/static_power.c"],
+			False:["mtk_energy_model/v1/static_power.c"],
+		},
+	},
+    srcs = [
+		"sugov/cpufreq_sugov_main.c",
+		"sugov/nonlinear_opp_cap.c",
+		"sugov/dsu_interface.c",
+		"sugov/sched_version_ctrl.c",
+		"knob_user/sched_knob_user.c",
+		"sched_knob_ctrl.c",
+		"sched_knob_init.c",
+		"util/cpu_util.c",
+		"common.c",
+    ],
+    includes = [
+		".",
+		"sugov",
+		"knob_user",
+    ],
+    hdrs = glob(["**/*.h"]),
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/cpufreq:mediatek-cpufreq-hw".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/irq_monitor:irq_monitor".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sched:mtk_sched_hal".format(kernel_version),
+	] + (
+		["//kernel_device_modules-{}/drivers/misc/mediatek/upower:mtk_upower".format(kernel_version)]
+		if "entry_level" in DEFCONFIG_OVERLAYS or "mt6768_overlay.config" in DEFCONFIG_OVERLAYS
+		else []
+	) + ([] if "mt6768" in DEFCONFIG_OVERLAYS else ["//kernel_device_modules-{}/drivers/thermal/mediatek:thermal_interface".format(kernel_version)]),
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-I$(srctree)/include",
+		"-I$(srctree)/kernel/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/thermal/mediatek",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/cpufreq/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/upower",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "scheduler",
+	conditional_srcs = {
+		"CONFIG_MTK_CORE_PAUSE":{
+			True:["eas/core_pause.c"],
+		},
+		"CONFIG_MTK_SCHED_BIG_TASK_ROTATE":{
+			True:["eas/rotate.c"],
+		},
+
+		"CONFIG_MTK_SCHED_VIP_TASK":{
+			True:["eas/vip.c"],
+		},
+
+		"CONFIG_MTK_SCHED_FAST_LOAD_TRACKING":{
+			True:[
+				"eas/flt_init.c",
+				"eas/flt_api.c",
+				"eas/flt_utility_v2.c",
+				"eas/flt_utility_v3.c",
+				"eas/flt_utility_v4.c",
+				"eas/flt_cal_build_utility.c",
+			],
+		},
+
+		"CONFIG_MTK_SCHED_GROUP_AWARE":{
+			True:["eas/group.c"],
+		},
+
+		"CONFIG_MTK_IRQ_MONITOR_DEBUG":{
+			True:["eas/filter.c"],
+		},
+	},
+
+    srcs = [
+		"sched_hook_ctrl.c",
+		"eas/sched_main.c",
+		"eas/sched_sys_common.c",
+		"eas/eas_plus.c",
+		"eas/gear_hint.c",
+		"eas/rt.c",
+		"eas/shortcut/compress.c",
+		"eas/shortcut/spread.c",
+		"eas/shortcut/gather.c",
+		"eas/balance.c",
+		"eas/topology.c",
+		"eas/eas_adpf.c",
+		"util/tsk_util.c",
+		"mtk_scenario_policy/src/camera_policy.c",
+		"common.c",
+		"fair.c",
+		"tas/tas.c",
+    ],
+    includes = [
+		".",
+		"eas",
+		"sugov",
+		"mtk_scenario_policy/include",
+    ],
+    hdrs = glob([
+		"**/*.h",
+		"eas/*.h",
+		"eas/vip.c",
+		"eas/flt_cal.c",
+		"eas/grp_awr.c",
+		"mtk_scenario_policy/include/*.h",
+	]),
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/irq_monitor:irq_monitor".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/cache-auditor:cpuqos_v3".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/performance/powerhal_cpu_ctrl:powerhal_cpu_ctrl".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sched:mtk_sched_hal".format(kernel_version),
+		":cpufreq_sugov_ext",
+    ] + ([] if "mt6768" in DEFCONFIG_OVERLAYS else ["//kernel_device_modules-{}/drivers/thermal/mediatek:thermal_interface".format(kernel_version)]),
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-I$(srctree)/include",
+		"-I$(srctree)/kernel/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/thermal/mediatek",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/cpufreq/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/upower",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "mtk_core_ctl",
+    srcs = [
+		"core_ctl/core_ctl.c",
+		"core_ctl/sched_avg.c",
+    ],
+    includes = [
+        ".",
+    ],
+    hdrs = glob(["core_ctl/*.h", "**/*.h"]),
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/power_throttling:mtk_cpu_power_throttling".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sched:cpufreq_sugov_ext".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/sched:scheduler".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/irq_monitor:irq_monitor".format(kernel_version),
+	] + ([] if "mt6768" in DEFCONFIG_OVERLAYS else ["//kernel_device_modules-{}/drivers/thermal/mediatek:thermal_interface".format(kernel_version)]),
+    copts = [
+        "-Wall",
+        "-Werror",
+        "-I$(srctree)/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sched/core_ctl/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sched/",
+		"-I$(srctree)/kernel/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/thermal/mediatek",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-I$(DEVICE_MODULES_PATH)/drivers/cpufreq/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/upower",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/power_throttling",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+    ],
+)

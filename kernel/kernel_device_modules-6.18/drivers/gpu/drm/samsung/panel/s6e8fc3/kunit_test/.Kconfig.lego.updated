@@ -1,0 +1,5 @@
+config S6E8FC3_TEST
+	bool "KUnit test for s6e8fc3 ddi driver"
+	depends on SEC_KUNIT
+	help
+	  TODO: Describe config fully.

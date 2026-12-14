@@ -1,0 +1,487 @@
+# SPDX-License-Identifier: GPL-2.0
+
+# INTEGRATION INSTRUCTIONS
+#
+# 1: The Panthor kernel repository should be placed in the android "repo" folder alongside the target kernel.
+#    For example,
+#        repo
+#          |--- common (target kernel)
+#          |--- panthor (panthor kernel)
+#          |--- other dirs (tools, external, out etc)
+#    Note where the relative path to the Panthor repo is from the root of the target kernel.
+#    In the above example, it would be "../panthor"
+#
+#    For all defined ddk_submodules and ddk_modules in this file, the layout used is shown in the following tree.
+#        repo
+#          |--- common (target kernel)
+#          |--- common-modules
+#          |       |--- panthor_tree (panthor kernel)
+#          |--- other dirs (tools, external, out etc)
+#    In this example, the relative path to the Panthor repo would be "../common-modules/panthor_tree". This can also be seen
+#    as RELATIVE_PATH_TO_PANTHOR_TREE and in other places below.
+#
+# 2: Use the relative path (found above) in the following parts of this file
+#      - Kconfig-patching genrule (patch_kconfig)
+#      - Panthor UAPI header path.
+#      - PANTHOR_TRACE_BASE in all ddk_submodules and ddk_modules.
+#
+# 3: Modify the fragment content (create_panthor_fragment) below, according to the kernel configs desired, if any modifications are needed.
+#
+# 4: Ensure kernel_aarch64 target has the required DRM dependencies for Panthor built in.
+#    This requires the modification of Kconfig.gki to enable the following options
+#    under GKI_HIDDEN_DRM_CONFIGS
+#      - CONFIG_DRM_EXEC=y
+#      - CONFIG_DRM_GPUVM=y
+#      - CONFIG_DRM_SCHED=y
+#      - CONFIG_DRM_GEM_SHMEM_HELPER=y (Already present as of 6.12.38)
+#    Failure to do so will result in modpost errors.
+#
+# 5: Ensure the target kernel has the Panthor symbol list, so that functions used
+#    by Panthor do not get stripped out of the target kernel build.
+#    - The gki/aarch64/symbols/panthor file from the Panthor kernel tree will
+#      need to be present in the same location inside the target kernel tree.
+#    - The corresponding entry for this symbol list must be in aarch64_additional_kmi_symbol_lists
+#      in the target kernel tree BUILD.bazel file.
+#
+# 6: Build ddk_modules based on what is needed, and based on what the config options will allow.
+#      - Panthor itself requires DRM_PANTHOR (if used on non-virtualization-capable GPUs).
+#      - Panthor Governor requires DRM_PANTHOR_GOVERNOR.
+#      - Panthor Arbitration modules require DRM_PANTHOR and DRM_PANTHOR_VIRT
+#
+#    To build Panthor, build //<panthor root>/drivers/gpu/drm/panthor:panthor
+#    To build Panthor Governor, build //<panthor root>/drivers/gpu/drm/panthor-governor
+#    To build Panthor Arbitration modules, build //<panthor root>/drivers/gpu/drm/panthor:panthor-virt
+#    To build all 3, build //<panthor root>/drivers/gpu/drm/panthor-all
+#
+#    Example command: tools/bazel build //common-modules/panthor_tree/drivers/gpu/drm/panthor:panthor
+#
+#    The split into 3 ddk_module built targets is done so that it's possible to gate the relevant module(s) behind their respective config options.
+
+# MTK kleaf flow
+load(
+    "//build/bazel_mgk_rules:mgk_ddk_ko.bzl",
+    "define_mgk_ddk_ko",
+)
+
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+CFLAGS_MODULE = [
+    "-Wall",
+    "-Werror",
+    "-Wextra",
+    "-Wunused",
+    "-Wno-unused-parameter",
+    "-Wmissing-declarations",
+    "-Wno-missing-prototypes",
+    "-Wold-style-definition",
+    "-Wunused-const-variable",
+    "-Wno-sign-compare",
+    "-Wno-shift-negative-value",
+    "-Wno-cast-function-type",
+    "-Wframe-larger-than=4096",
+    "-Wdisabled-optimization",
+    "-Wno-missing-field-initializers",
+    "-Wno-type-limits",
+    "-Wno-unused-macros",
+    "-Wno-unused-variable",
+    "-Wno-unused-function",
+    "-Wno-unused-but-set-variable",
+    "-Wno-visibility",
+    "-Wmissing-format-attribute",
+    "-Wuninitialized",
+]
+
+COPTS_MTK = [
+    "-I$(srctree)/drivers/gpu/drm",
+    "-I$(srctree)/drivers/gpu/drm/scheduler",
+    "-I$(srctree)/drivers/iommu",
+    "-I$(srctree)/drivers/staging/android",
+    "-I$(srctree)/drivers/staging/android/ion",
+    "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat",
+    "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/"
+]
+
+# Genrule to patch Kconfig so it can source other Kconfigs
+# from the correct location. When using ddk_module, the
+# existing paths to other Kconfigs will not work as they
+# will be resolved in the target kernel instead of the
+# kernel tree containing Panthor. This step patches these
+# paths and the patched Kconfig is used by ddk_module.
+#
+# RELATIVE_PATH_TO_PANTHOR_TREE should be set accordingly below.
+# The value given is for where the target tree is placed adjacent to the Panthor
+# kernel tree, and it assumes the Panthor kernel tree is named "common".
+#
+# This may become later redundant if "rsource" works as it can allow
+# sourcing relative to the Kconfig itself, not relative to the kernel root.
+genrule(
+    name = "patch_kconfig",
+    srcs = ["Kconfig"],
+    outs = ["patched_kconfig"],
+    cmd = r"""
+set -e
+
+RELATIVE_PATH_TO_PANTHOR_TREE="../vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor"
+
+sed "s|\(source \"\)\(drivers\)|\1$${RELATIVE_PATH_TO_PANTHOR_TREE}/\2|" \
+  "$(location Kconfig)" > "$@"
+""",
+)
+
+# Filegroup containing patched Kconfig and other Kconfigs that are
+# sourced by it.
+filegroup(
+    name = "patched_kconfig_filegroup",
+    srcs = [
+        ":patch_kconfig",
+        "Kconfig.debug",
+        "governor/Kconfig.debug",
+        "Kconfig.profile",
+        "MTK_Kconfig",
+    ],
+)
+
+# Includes headers present in panthor directory as well as
+# imported headers from include/uapi/panthor_drm.h (which
+# MUST be visible and exported in the Panthor tree's
+# top-level BUILD.bazel file. In this code, it's exported
+# as a filegroup named panthor_uapi_includes.
+
+ddk_headers(
+    name = "panthor_headers",
+    hdrs = glob([
+        "**/*.h",
+        "include/uapi/drm/drm*.h",
+        "include/drm/drm*.h",
+    ]) + [
+        "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/include/uapi:panthor_uapi_drm_headers",
+    ],
+    includes = [
+        ".",
+        "am",
+        "include",
+        "include/am",
+        "iommu",
+        "csf",
+        "governor",
+        "governor/tests",
+        "tests",
+        "tests/mocks",
+        "platform",
+        "system",
+    ],
+)
+
+platforms = [
+    "mt6995",
+]
+
+# Base driver only
+[define_mgk_ddk_ko(
+    name = "panthor_{}_a17".format(p),
+    # Extra configs to be added to main defconfig.
+    defconfig = "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/config/fragment:panthor_defconfig_{}".format(p),
+    # Kconfig filegroup
+    kconfig = ":patched_kconfig_filegroup",
+    srcs = glob(
+        [
+            "*.c",
+            "iommu/*.c",
+        ]
+    ) + glob(
+        [
+            "platform/mtk_platform_common/mtk_platform_common.c",
+        ],
+    ),
+    conditional_srcs = {
+        "CONFIG_DRM_PANTHOR_FW_SCHED": {
+            True: [
+                "am/panthor_fw.c",
+                "am/panthor_sched.c",
+            ],
+            False: [
+                "csf/panthor_fw.c",
+                "csf/panthor_sched.c",
+            ],
+        },
+        # MTK add
+        "CONFIG_MALI_MTK_LOG_BUFFER": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_logbuffer.c",
+            ],
+        },
+        "CONFIG_MALI_MTK_UPF_DFD_DUMP": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_debug_upf_dfd_dump.c",
+            ],
+        },
+        "CONFIG_MALI_MTK_POWER_TRANSITION_TIMEOUT_DEBUG": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_debug_dump_information.c",
+            ],
+        },
+        "CONFIG_MALI_MTK_HWIF_ITER_DUMP": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_debug_iter_cshw_dump.c",
+            ],
+        },
+        "CONFIG_MALI_MTK_FENCE_DEBUG": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_extra_fence_debug.c",
+            ],
+        },
+        "CONFIG_MALI_MTK_DEBUG_DUMP": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_debug_dump_infra_status.c",
+                "platform/mtk_platform_common/mtk_platform_debug_dump_gic.c",
+            ],
+        },
+    },
+
+    # Set PANTHOR_TRACE_BASE as the Panthor driver folder relative to "include/trace" in the
+    # target kernel.
+    copts = CFLAGS_MODULE + COPTS_MTK + [
+        "-DPANTHOR_TRACE_BASE=../../../vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/drivers/gpu/drm/panthor",
+    ],
+    out = "panthor_{}_a17.ko".format(p),
+
+    header_deps = [
+        ":panthor_headers",
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpu_pdma:gpu_pdma_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:gpueb_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq:mtk_gpufreq_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:gpufreq_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/mt-plat:gpu_utility_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/perf_common:headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/tinysys_scmi:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/trusted_mem:tmem_hdrs".format(kernel_version),
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/dma-buf/heaps:mtk_sec_heap".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/dma-buf/heaps:system_heap".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:mtk_gpueb".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:mtk_gpufreq_wrapper".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/hal:mtk_gpu_hal".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/mrdump:mrdump".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/geniezone:gz_tz_system".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/sda:irq-dbg".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
+	    "//kernel_device_modules-{}/drivers/misc/mediatek/trusted_mem:trusted_mem".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/irq_monitor:irq_monitor".format(kernel_version),
+        ":panthor-governor_{}_a17".format(p),
+    ] + ([
+    ] if p in ["mt6995"] else[
+    ]),
+) for p in platforms]
+
+# Panthor Governor
+[define_mgk_ddk_ko(
+    name = "panthor-governor_{}_a17".format(p),
+    # Extra configs to be added to main defconfig.
+    defconfig = "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/config/fragment:panthor_defconfig_{}".format(p),
+    # Kconfig filegroup
+    kconfig = ":patched_kconfig_filegroup",
+    # MTK rule: If you leave this parameter empty, it means all .c will be built.
+    srcs = [
+        "platform/mtk_platform_common/mtk_dummy.c"
+    ],
+    conditional_srcs = {
+        "CONFIG_DRM_PANTHOR_GOVERNOR": {
+            True: glob([
+                "governor/*.c",
+            ]),
+        },
+        # MTK add
+        "CONFIG_MALI_MTK_DVFS_POLICY": {
+            True: [
+                "platform/mtk_platform_common/mtk_platform_dvfs.c",
+            ],
+        },
+    },
+    copts = CFLAGS_MODULE + COPTS_MTK + [
+        "-DPANTHOR_TRACE_BASE=../../../vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/drivers/gpu/drm/panthor",
+    ],
+    out = "panthor_governor_{}_a17.ko".format(p),
+    # Dependent targets
+    header_deps = [
+        ":panthor_headers",
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:gpueb_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq:mtk_gpufreq_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:gpufreq_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/mt-plat:gpu_utility_headers".format(kernel_version),
+    ],
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:mtk_gpueb".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:mtk_gpufreq_wrapper".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/hal:mtk_gpu_hal".format(kernel_version),
+    ],
+) for p in platforms]
+
+# The following virtualization modules must only be compiled
+# when the respective config option CONFIG_DRM_PANTHOR_VIRT
+# is enabled as a module in the fragment defined above.
+# Otherwise, no sources will be defined for them.
+
+# -----------------------------------------------------------------------------
+# Arbitration module
+# -----------------------------------------------------------------------------
+
+[define_mgk_ddk_ko(
+    name = "panthor-arbitration_{}_a17".format(p),
+    # Extra configs to be added to main defconfig.
+    defconfig = "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/config/fragment:panthor_defconfig_{}".format(p),
+    # Kconfig filegroup
+    kconfig = ":patched_kconfig_filegroup",
+    # MTK rule: If you leave this parameter empty, it means all .c will be built.
+    srcs = [
+        "platform/mtk_platform_common/mtk_dummy.c"
+    ],
+    conditional_srcs = {
+        "CONFIG_DRM_PANTHOR_VIRT": {
+            True: glob([
+                "arbitration/*.c",
+            ]),
+        },
+    },
+    hdrs = [
+        ":panthor_headers",
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpu_pdma:gpu_pdma_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:gpueb_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq:mtk_gpufreq_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:gpufreq_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/mt-plat:gpu_utility_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/perf_common:headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/tinysys_scmi:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/trusted_mem:tmem_hdrs".format(kernel_version),
+    ] + glob(["arbitration/*.h"]),
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/dma-buf/heaps:mtk_sec_heap".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/dma-buf/heaps:system_heap".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:mtk_gpueb".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:mtk_gpufreq_wrapper".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/hal:mtk_gpu_hal".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/mrdump:mrdump".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/geniezone:gz_tz_system".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/sda:irq-dbg".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
+	    "//kernel_device_modules-{}/drivers/misc/mediatek/trusted_mem:trusted_mem".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/irq_monitor:irq_monitor".format(kernel_version),
+    ],
+    copts = CFLAGS_MODULE + COPTS_MTK + [
+        "-DPANTHOR_TRACE_BASE=../../../vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/drivers/gpu/drm/panthor",
+    ],
+    out = "panthor_arbitration_{}_a17.ko".format(p),
+) for p in platforms]
+
+# -----------------------------------------------------------------------------
+# GPU system module
+# -----------------------------------------------------------------------------
+
+[define_mgk_ddk_ko(
+    name = "panthor-system_{}_a17".format(p),
+    # Extra configs to be added to main defconfig.
+    defconfig = "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/config/fragment:panthor_defconfig_{}".format(p),
+    # Kconfig filegroup
+    kconfig = ":patched_kconfig_filegroup",
+    # MTK rule: If you leave this parameter empty, it means all .c will be built.
+    srcs = [
+        "platform/mtk_platform_common/mtk_dummy.c"
+    ],
+    conditional_srcs = {
+        "CONFIG_DRM_PANTHOR_VIRT": {
+            True: glob([
+                "system/*.c",
+            ]),
+        },
+        "CONFIG_MALI_MTK_PWR_CTRL": {
+            True: [
+                "platform/{}/panthor_config_{}.c".format(p, p),
+            ],
+        },
+    },
+    hdrs = [
+        ":panthor_headers",
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpu_pdma:gpu_pdma_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:gpueb_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq:mtk_gpufreq_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:gpufreq_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/mt-plat:gpu_utility_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/perf_common:headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/tinysys_scmi:ddk_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/trusted_mem:tmem_hdrs".format(kernel_version),
+    ] + glob(["system/*.h"]),
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/dma-buf/heaps:mtk_sec_heap".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/dma-buf/heaps:system_heap".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/ged:ged".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpueb:mtk_gpueb".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2:mtk_gpufreq_wrapper".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/hal:mtk_gpu_hal".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/mrdump:mrdump".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/geniezone:gz_tz_system".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/sda:irq-dbg".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/slbc:mtk_slbc".format(kernel_version),
+	    "//kernel_device_modules-{}/drivers/misc/mediatek/trusted_mem:trusted_mem".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/irq_monitor:irq_monitor".format(kernel_version),
+    ],
+    copts = CFLAGS_MODULE + COPTS_MTK + [
+        "-DPANTHOR_TRACE_BASE=../../../vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/drivers/gpu/drm/panthor",
+    ],
+    out = "panthor_system_{}_a17.ko".format(p),
+) for p in platforms]
+
+# ddk_module acting as a wrapper to compile all virtualization modules
+[define_mgk_ddk_ko(
+    name = "panthor-virt_{}_a17".format(p),
+    # Extra configs to be added to main defconfig.
+    defconfig = "//vendor/mediatek/kernel_modules/gpu/gpu_mali/mali_avalon/a17_panthor/config/fragment:panthor_defconfig_{}".format(p),
+    # Kconfig filegroup
+    kconfig = ":patched_kconfig_filegroup",
+    module_type = "main",
+    # Dependent targets
+    ko_deps = [
+        ":panthor-arbitration_{}_a17".format(p),
+        ":panthor-system_{}_a17".format(p),
+   ],
+) for p in platforms]
+
+# Alias to build all Panthor KO files.
+# This builds
+# - Panthor itself (panthor target)
+# - Panthor Governor (panthor-governor target - CONFIG_DRM_PANTHOR_GOVERNOR must be set)
+# - Panthor virtualization modules (panthor-virt target - CONFIG_DRM_PANTHOR_VIRT must be set)
+# If not all 3 are wanted, manually build just the ones needed by referring to their targets.
+[filegroup(
+    name = "panthor-all_{}_a17".format(p),
+    srcs = [
+        ":panthor_{}_a17".format(p),          # main driver .ko
+        ":panthor-governor_{}_a17".format(p), # governor .ko (if enabled via config)
+        ":panthor-virt_{}_a17".format(p),     # virtualization wrapper (submodules)
+    ],
+    visibility = ["//visibility:public"],
+) for p in platforms]

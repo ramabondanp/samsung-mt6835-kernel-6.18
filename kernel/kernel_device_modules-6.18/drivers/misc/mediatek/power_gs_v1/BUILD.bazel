@@ -1,0 +1,70 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl","kernel_version",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_makefile",
+    srcs = glob([
+        "**/Makefile",
+        "**/Kbuild",
+        "**/*.c",
+        "**/*.h",
+    ]),
+)
+
+ddk_headers(
+	name = "mtk_power_gs_v1_headers",
+	hdrs = glob(["**/*.h"]),
+	includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mtk_power_gs_v1",
+    srcs = [
+		"mtk_power_gs.c",
+		"mtk_power_gs_api.c",
+		"plat_k68/mtk_power_gs_6358_array.c",
+		"plat_k68/mtk_cg_array.c",
+		"plat_k68/mtk_dcm_array.c",
+		"plat_k68/mtk_power_gs_sp.c",
+		"plat_k68/mtk_power_gs_compare.c",
+		"plat_k68/mtk_power_gs_dump_pmic.c",
+    ],
+	conditional_srcs = {
+		"CONFIG_MTK_PLAT_POWER_MT6768":{
+			True: [
+				"plat_k68/mtk_power_gs_6358_array.c",
+				"plat_k68/mtk_cg_array.c",
+				"plat_k68/mtk_dcm_array.c",
+				"plat_k68/mtk_power_gs_sp.c",
+				"plat_k68/mtk_power_gs_compare.c",
+				"plat_k68/mtk_power_gs_dump_pmic.c"],
+		},
+	},
+	includes = ["."],
+	hdrs = glob(["**/*.h",]),
+    copts = [
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/power_gs_v1/plat_k68/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/power_gs_v1/",
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat/",
+    ],
+)
+
+
+
+
+
+

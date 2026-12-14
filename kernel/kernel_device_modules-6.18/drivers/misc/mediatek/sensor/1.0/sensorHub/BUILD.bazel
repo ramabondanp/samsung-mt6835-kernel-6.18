@@ -1,0 +1,65 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl", "kernel_version")
+
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+define_mgk_ddk_ko(
+    name = "sensorHub",
+	ko_deps = [
+        "//kernel_device_modules-{}/drivers/misc/mediatek/sensor/1.0/hwmon:hwmon".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/scp/cm4:scp".format(kernel_version),
+    ],
+	header_deps = [
+       "//kernel_device_modules-{}/drivers/misc/mediatek/scp/include:scp_public_headers".format(kernel_version),
+	   "//kernel_device_modules-{}/drivers/misc/mediatek/sensor/1.0/sensorHub/inc_v1:ddk_public_headers".format(kernel_version),
+    ],
+    srcs = ["nanohub/main.c",
+        "nanohub/bl.c",
+		"nanohub/comms.c",
+		"nanohub/nanohub-mtk.c",
+		"SCP_nanoHub/SCP_nanoHub.c",
+		"SCP_power_monitor/SCP_power_monitor.c",
+    ],
+    copts = [
+	"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sensor/1.0/hwmon/include",
+	"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sensor/1.0/sensorHub/inc_v1",
+	"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sensor/1.0/sensorHub/nanohub",
+	"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/scp/include",
+    ],
+	hdrs = glob(["**/*.h"]),
+    includes = ["."],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+ddk_headers(
+    name = "sensorHub_public_headers",
+    includes = [
+        ".",
+    ],
+    hdrs = glob(["**/*.h"]),
+    linux_includes = [
+        "include",
+    ],
+)
+
+filegroup(
+    name = "srcs",
+    srcs = glob([
+        "**/Makefile",
+        "**/Kbuild",
+        "**/*.c",
+        "**/*.h",
+    ]),
+)

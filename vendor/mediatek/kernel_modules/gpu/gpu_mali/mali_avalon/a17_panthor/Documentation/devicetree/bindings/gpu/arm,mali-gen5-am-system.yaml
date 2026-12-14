@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+# Copyright 2025 ARM Limited. All rights reserved.
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/gpu/arm,mali-gen5-am-system.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: ARM Mali 5th-Gen GPU System Device
+
+maintainers:
+  - Arm Ltd.
+
+properties:
+  $nodename:
+    pattern: '^panthor-system@[a-f0-9]+$'
+
+  compatible:
+    oneOf:
+      - items:
+          - const: arm,mali-gen5-am-system
+
+  reg:
+    items:
+      - description: System register
+
+  interrupts:
+    items:
+      - description: System interrupt
+
+  clocks:
+    maxItems: 1
+    description:
+      Phandle to the GPU clock.
+
+  clock-names:
+    maxItems: 1
+    description:
+      Optional name of the clock domain. Used to retrieve the regulator.
+
+  dma-coherent: true
+
+  write-no-snoop-full-transaction:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    description:
+      Enables the use of AMBA Issue J or K WriteNoSnoopFull_transaction.
+
+  pbha-propagate-bits:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    description:
+      A 4-bit mask indicating which bit of the PBHA value is propagated
+      to the external bus.
+
+  l2-hash-values:
+    $ref: /schemas/types.yaml#/definitions/uint32-matrix
+    default: 0
+    description:
+      An array of three 32-bit values that are passed as arguments to
+      the hash function for determining the cache slice used for a given
+      ASN memory address.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    panthor_system: panthor-system@68000000 {
+      compatible = "arm,mali-gen5-am-system";
+      reg = <0x68000000 0x10000>;
+      reg-names = "system";
+      interrupts = <GIC_SPI 168 IRQ_TYPE_LEVEL_HIGH>;
+      interrupt-names = "system";
+      clocks = <&mali_gpu_clk>;
+      clock-names = "gpu";
+    };
+  - |
+    panthor_system2: panthor-system@68000000 {
+      compatible = "arm,mali-gen5-am-system";
+      reg = <0x68000000 0x10000>;
+      reg-names = "system";
+      interrupts = <GIC_SPI 168 IRQ_TYPE_LEVEL_HIGH>;
+      interrupt-names = "system";
+      clocks = <&mali_gpu_clk>;
+      clock-names = "gpu";
+      dma-coherent;
+      write-no-snoop-full-transaction = <1>;
+      pbha-propagate-bits = <0x1>;
+      l2-hash-values = <0x1 0x2 0x3>;
+    };

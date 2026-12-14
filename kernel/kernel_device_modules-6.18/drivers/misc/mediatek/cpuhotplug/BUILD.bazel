@@ -1,0 +1,52 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("@mgk_info//:kernel_version.bzl","kernel_version",)
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_makefile",
+    srcs = glob([
+        "**/Makefile",
+        "**/Kbuild",
+        "**/*.c",
+        "**/*.h",
+    ]),
+)
+
+ddk_headers(
+	name = "mtk_cpuhp_headers",
+	hdrs = glob(["**/*.h"]),
+	includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "mtk_cpuhp",
+    srcs = [
+        "mtk_cpuhp_core.c",
+        "mtk_cpuhp_platform.c",
+		"mtk_cpuhp_ppm.c",
+    ],
+	includes = ["."],
+	hdrs = glob(["**/*.h",]),
+    copts = [
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/ppm_v3/inc/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cpufreq_v2/inc/",
+	"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/ppm_v3",
+    ],
+    header_deps = ["//kernel_device_modules-{}/drivers/misc/mediatek/ppm_v3:ddk_public_headers".format(kernel_version)],
+	ko_deps = [
+	],
+)

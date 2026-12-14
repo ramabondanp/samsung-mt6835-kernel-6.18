@@ -1,0 +1,22 @@
+config MTK_PKVM_SMMU
+	tristate "MTK pKVM smmu"
+	help
+	  A new option CONFIG_MTK_PKVM_SMMU for the feature.
+	  This is used for handling smmu in pKVM(EL2). If you
+	  are not sure about whether to enable it or not,
+	  please set n.
+
+config MTK_PKVM_SMMU_DEBUG
+	bool "MTK pKVM smmu debugging log"
+	depends on PKVM_DEBUG && MTK_PKVM_SMMU
+	default y
+	help
+	  Enable debugging support for MediaTek protected KVM (pKVM) SMMU operations.
+	  This option enables detailed debug logging for SMMU stage-2 translation
+	  management at EL2 (hypervisor level). When enabled, it activates debug mode
+	  in the pKVM SMMU host driver, allowing verbose logging of SMMU initialization,
+	  memory pool allocation, and stage-2 page table operations.
+
+	  This option depends on both PKVM_DEBUG and MTK_PKVM_SMMU being enabled.
+	  If you are developing or debugging pKVM SMMU functionality, say Y.
+	  For production systems, say N to reduce log overhead.

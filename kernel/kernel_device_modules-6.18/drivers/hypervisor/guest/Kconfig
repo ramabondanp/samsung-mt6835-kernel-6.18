@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Virtualization android guest support drivers
+#
+
+config GRT_VM
+	tristate "hypervisor guest android1 os"
+	help
+	  The hypervisor project is "m".
+	  Used for hypervisor guest android1 os.
+	  If your code is for hypervisor android os,
+	  you can use it to wrap your code.
+
+config DEVICE_MODULES_VIRTIO_VDMABUF
+	tristate "DMA-BUF vdmabuf"
+	depends on HYPER_VM_UOS
+	help
+	  Choose this option to enable  vdmabuf feature.
+	  vdmabuf is a means of cross-domain shared memory. Its function is
+	  to transfer the dmabuf requested by the guest to the host so that
+	  both ends can access the same physical mem. This is the
+	  configuration of vdmabuf on the guest side.

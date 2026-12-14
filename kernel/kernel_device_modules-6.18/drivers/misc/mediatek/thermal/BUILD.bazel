@@ -1,0 +1,146 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl","kernel_version",)
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "ddk_kconfigs",
+    srcs = glob([
+        "**/Kconfig",
+    ]),
+)
+
+filegroup(
+    name = "ddk_makefile",
+    srcs = glob([
+        "**/Makefile",
+        "**/Kbuild",
+        "**/*.c",
+        "**/*.h",
+    ]),
+)
+
+ddk_headers(
+	name = "thermal_monitor_headers",
+	hdrs = glob(["**/*.h"]),
+	includes = ["."],
+)
+
+define_mgk_ddk_ko(
+    name = "thermal_monitor",
+    srcs = [
+        "common/mtk_thermal_platform.c",
+        "common/ap_thermal_limit.c",
+        "common/mtk_thermal_timer.c",
+        "common/thermal_zones/mtk_ts_battery.c",
+        "common/thermal_zones/mtk_ts_pa.c",
+        "common/thermal_zones/mtk_ts_pa_thput.c",
+        "common/thermal_zones/mtk_ts_charger.c",
+        "common/thermal_zones/mtk_tsAll.c",
+        "common/thermal_zones/mtk_ts_pmic.c",
+        "common/coolers/mtk_cooler_atm.c",
+        "common/coolers/mtk_cooler_dtm.c",
+        "common/coolers/mtk_cooler_sysrst.c",
+        "common/coolers/mtk_cooler_VR_FPS.c",
+        "common/coolers/mtk_ta.c",
+        "mtk_cooler_shutdown.c",
+        "mtk_cooler_kshutdown.c",
+        "mtk_cooler_cam.c",
+    ],
+    conditional_srcs = {
+        "CONFIG_LEDS_MTK":{
+            True: [
+                "mtk_cooler_backlight.c",
+            ],
+        },
+        "CONFIG_POWER_EXT":{
+            False: [
+                "common/thermal_zones/mtk_ts_bts.c",
+                "common/thermal_zones/mtk_ts_btsmdpa.c",
+            ],
+        },
+        "CONFIG_MTK_PLAT_POWER_MT6768":{
+            True: [
+                "common/thermal_zones/mtk_ts_dctm.c",
+                "common/thermal_zones/mtk_ts_imgsensor.c",
+                "common/thermal_zones/mtk_ts_cpu_noBank.c",
+                "common/coolers/mtk_cooler_bcct_v1.c",
+                "src/mtk_tc.c",
+                "src/mtk_ts_6358buck1.c",
+                "src/mtk_ts_6358buck2.c",
+                "src/mtk_ts_6358buck3.c",
+                "src/mtk_pmic_efuse.c",
+                "src/mtk_thermal_ipi.c",
+                "mtk_thermal_monitor.c",
+            ],
+        },
+        "CONFIG_MT6768_THERMAL_PA_VIA_ATCMD":{
+            True: [
+                "common/coolers/mtk_cooler_mutt.c",
+            ],
+        },
+        "CONFIG_MTK_PLAT_POWER_6853":{
+            False: [
+                "common/thermal_zones/mtk_ts_wmt.c",
+            ],
+        },
+    },
+    includes = ["."],
+
+    header_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq:mtk_gpufreq_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2_legacy:gpufreq_public_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/mt-plat:gpu_utility_headers".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/imgsensor:imgsensor_kd_header".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:ddk_public_headers".format(kernel_version),
+    ],
+
+    ko_deps = [
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2_legacy:mtk_gpufreq_wrapper_legacy".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/gpufreq/v2_legacy:mtk_gpufreq_mt6768".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/mediatek/hal:mtk_gpu_hal".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/leds:leds-mtk".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/gpu/drm/mediatek/mediatek_v2:mtk_disp_notify".format(kernel_version),
+        #"//kernel_device_modules-{}/drivers/misc/mediatek/eccci:ccci_md_all".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/connectivity:connadp".format(kernel_version),
+        "//kernel_device_modules-{}/drivers/misc/mediatek/ppm_v3:mtk_ppm_v3".format(kernel_version),
+    ],
+
+    copts = [
+        "-I$(srctree)/include/linux/",
+        "-I$(srctree)/drivers/thermal",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/ppm_v3/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include/mt-plat/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/thermal/common/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/thermal/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpufreq/v2_legacy/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpufreq/v2_legacy/include",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpufreq/v2/include/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/drm/mediatek/mediatek_v2/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cpufreq_v2/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/power/2.5/inc",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mdla/1.0",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/apusys/power/2.5/inc/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/cpufreq_v2/inc/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/ppm_v3/inc/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/imgsensor/inc/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpufreq/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/gpufreq_v1/include/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/mt-plat/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/mcupm/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v2/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/v1/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/sspm/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/thermal/inc/",
+        "-I$(DEVICE_MODULES_PATH)/drivers/gpu/mediatek/hal/",
+    ],
+    hdrs = glob(["**/*.h"]),
+)

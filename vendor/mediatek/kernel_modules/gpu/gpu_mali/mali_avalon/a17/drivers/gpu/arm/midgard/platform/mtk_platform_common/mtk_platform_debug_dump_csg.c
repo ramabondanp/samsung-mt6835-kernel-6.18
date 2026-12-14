@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright (c) 2022 MediaTek Inc.
+ */
+
+#include <mali_kbase.h>
+#include <mali_kbase_defs.h>
+#include <linux/delay.h>
+#include <linux/mutex.h>
+#include <linux/interrupt.h>  /* for in_interrupt() */
+
+#if IS_ENABLED(CONFIG_MALI_CSF_SUPPORT)
+#include <csf/mali_kbase_csf_csg.h>
+#endif /* CONFIG_MALI_CSF_SUPPORT */
+
+#include "mtk_platform_debug.h"
+
+static inline bool mtk_debug_in_atomic_context(void)
+{
+    return in_interrupt() || in_atomic() || irqs_disabled();
+}
+
+__attribute__((unused)) int mtk_debug_trylock(struct mutex *lock)
+{
+    int count = 3;
+    int ret;
+
+    if (unlikely(mtk_debug_in_atomic_context())) {
+        pr_info("[KBASE] %s: Detected atomic context, using single trylock (no sleep)\n",
+               __func__);
+        return mutex_trylock(lock);
+    }
+    ret = mutex_trylock(lock);
+    while (!ret && --count) {
+        msleep(1);
+        ret = mutex_trylock(lock);
+    }
+
+    return ret;
+}
+
+int mtk_debug_cs_queue_allocate_memory(struct kbase_device *kbdev);
+void mtk_debug_cs_queue_free_memory(void);
+void mtk_debug_cs_queue_data_dump(struct kbase_device *kbdev, struct mtk_debug_cs_queue_data *cs_queue_data);
+void mtk_debug_csf_dump_cpu_queues(struct kbase_device *kbdev, struct kbase_context *kctx);
+void mtk_debug_csf_dump_kcpu_queues(struct kbase_device *kbdev, struct kbase_context *kctx);
+void mtk_debug_csf_csg_active_dump_group(struct kbase_queue_group *const group,
+                                         struct mtk_debug_cs_queue_data *cs_queue_data);
+
+/* Mutex for protecting mtk_debug_csf_dump_groups_and_queues() static data */
+static DEFINE_MUTEX(mtk_debug_csf_dump_mutex);
+
+void mtk_debug_csf_dump_groups_and_queues(struct kbase_device *kbdev, struct kbase_context *kctx)
+{
+    int dump_queue_data = 0;
+    struct mtk_debug_cs_queue_data cs_queue_data;
+
+    if (!kbdev) {
+        pr_info("[KBASE]%s Bad kbdev!\n", __func__);
+        return;
+    }
+    if (!kctx) {
+        mtk_log_critical_exception(kbdev, true, "%s<%d> kctx NULL!", __func__, __LINE__);
+        return;
+    }
+
+    /* Use trylock to avoid deadlock with other debug paths */
+    if (!mutex_trylock(&mtk_debug_csf_dump_mutex)) {
+        mtk_log_critical_exception(kbdev, true,
+            "%s<%d> Another dump in progress, skipping!", __func__, __LINE__);
+        return;
+    }
+
+    dump_queue_data = mtk_debug_cs_queue_allocate_memory(kbdev);
+    if (dump_queue_data) {
+        INIT_LIST_HEAD(&cs_queue_data.queue_list);
+    }
+    do {
+        struct kbase_context *kctx_dump, *kctx_checker;
+        bool kctx_found;
+
+        mtk_log_critical_exception(kbdev, true,
+            "[active_groups] MALI_CSF_CSG_DEBUGFS_VERSION: v%u", MALI_CSF_CSG_DUMP_VERSION);
+
+        /* check kctx if exist */
+        if (!mtk_debug_trylock(&kbdev->kctx_list_lock)) {
+            mtk_log_critical_exception(kbdev, true, "%s<%d> lock kctx_list_lock failed!", __func__, __LINE__);
+            break;
+        }
+        kctx_found = false;
+        list_for_each_entry(kctx_checker, &kbdev->kctx_list, kctx_list_link) {
+            if (kctx == kctx_checker) {
+                kctx_found = true;
+                break;
+            }
+        }
+        if (!kctx_found) {
+            mtk_log_critical_exception(kbdev, true,
+                "%s<%d> kctx isn't exist in kctx_list, kctx failed!",
+                __func__, __LINE__);
+            mutex_unlock(&kbdev->kctx_list_lock);
+            break;
+        }
+        if (!mtk_debug_trylock(&kctx->dump_queue_lock)) {
+            mtk_log_critical_exception(kbdev, true, "%s<%d> lock dump_queue_lock failed!", __func__, __LINE__);
+            mutex_unlock(&kbdev->kctx_list_lock);
+            break;
+        }
+        mutex_unlock(&kbdev->kctx_list_lock);
+
+        /* lock kctx->csf.lock */
+        if (!mtk_debug_trylock(&kctx->csf.lock)) {
+            mtk_log_critical_exception(kbdev, true, "%s<%d> lock csf.lock failed!", __func__, __LINE__);
+            mutex_unlock(&kctx->dump_queue_lock);
+            break;
+        }
+        if (!mtk_debug_trylock(&kbdev->csf.scheduler.lock)) {
+            mtk_log_critical_exception(kbdev, true, "%s<%d> lock csf.scheduler.lock failed!", __func__, __LINE__);
+            mutex_unlock(&kctx->csf.lock);
+            mutex_unlock(&kctx->dump_queue_lock);
+            break;
+        }
+        kbase_csf_csg_update_status(kbdev);
+
+        /* REFERENCE FROM kbasep_csf_csg_active_dump_print() in midgard/scf/mali_kbase_csf_csg.c */
+        {
+            u32 csg_nr = 0;
+            u32 num_groups = 0;
+
+            num_groups = kbdev->csf.global_iface.group_num;
+            for (csg_nr = 0; csg_nr < num_groups; csg_nr++) {
+                struct kbase_context *group_kctx;
+                struct kbase_queue_group *const group = kbdev->csf.scheduler.csg_slots[csg_nr].resident_group;
+
+                if (!group)
+                    continue;
+
+                group_kctx = READ_ONCE(group->kctx);
+                if (!group_kctx) {
+                    mtk_log_critical_exception(kbdev, true,
+                    "[active_groups] ##### Csg %u: group->kctx is NULL, skipping #####",
+                        csg_nr);
+                    continue;
+                }
+
+                if (group_kctx != kctx) {
+                    if (!mtk_debug_trylock(&group_kctx->dump_queue_lock)) {
+                        mtk_log_critical_exception(kbdev, true, "%s<%d> lock dump_queue_lock failed!", __func__, __LINE__);
+                        continue;
+                    }
+                }
+
+                mtk_log_critical_exception(kbdev, true,
+                    "[active_groups] ##### Ctx %d_%d #####",
+                    group_kctx->tgid, group_kctx->id);
+
+                if (dump_queue_data) {
+                    cs_queue_data.kctx = group_kctx;
+                    cs_queue_data.group_type = 0;
+                    cs_queue_data.handle = group->handle;
+
+                    mtk_debug_csf_csg_active_dump_group(group, &cs_queue_data);
+                } else {
+                    mtk_debug_csf_csg_active_dump_group(group, NULL);
+                }
+                if (group_kctx != kctx) {
+                    mutex_unlock(&group_kctx->dump_queue_lock);
+                }
+            }
+        }
+
+        /* dump groups - now safe to acquire kctx_list_lock */
+        if (!mtk_debug_trylock(&kbdev->kctx_list_lock)) {
+            mtk_log_critical_exception(kbdev, true, "%s<%d> lock kctx_list_lock failed!", __func__, __LINE__);
+            mutex_unlock(&kctx->dump_queue_lock);
+            mutex_unlock(&kbdev->csf.scheduler.lock);
+            mutex_unlock(&kctx->csf.lock);
+            break;
+        }
+
+        /* REFERENCE FROM kbasep_csf_csg_dump_print() in midgard/scf/mali_kbase_csf_csg.c */
+        list_for_each_entry(kctx_dump, &kbdev->kctx_list, kctx_list_link) {
+            u32 gr;
+
+            if (kctx_dump != kctx) {
+                if (!mtk_debug_trylock(&kctx_dump->csf.lock)) {
+                    mtk_log_critical_exception(kbdev, true,
+                        "[%d_%d] %s lock csf.lock failed, skip group dump!",
+                        kctx_dump->tgid, kctx_dump->id, __func__);
+                    continue;
+                }
+            }
+            for (gr = 0; gr < MAX_QUEUE_GROUP_NUM; gr++) {
+                struct kbase_queue_group *const group = kctx_dump->csf.queue_groups[gr];
+                struct kbase_context *group_kctx;
+
+                if (!group || kbase_csf_scheduler_group_get_slot(group) >= 0) {
+                    continue;
+                }
+
+                group_kctx = READ_ONCE(group->kctx);
+                if (!group_kctx) {
+                    mtk_log_critical_exception(kbdev, true,
+                        "[groups] ##### Ctx for group %u is NULL, skipping #####",
+                        gr);
+                    continue;
+                }
+
+                if (group_kctx != kctx) {
+                    if (!mtk_debug_trylock(&group_kctx->dump_queue_lock)) {
+                        mtk_log_critical_exception(kbdev, true, "%s<%d> lock dump_queue_lock failed!", __func__, __LINE__);
+                        continue;
+                    }
+                }
+
+                mtk_log_critical_exception(kbdev, true,
+                    "[groups] ##### Ctx %d_%d #####",
+                    group_kctx->tgid, group_kctx->id);
+
+                if (dump_queue_data) {
+                    cs_queue_data.kctx = group_kctx;
+                    cs_queue_data.group_type = 1;
+                    cs_queue_data.handle = group->handle;
+
+                    mtk_debug_csf_csg_active_dump_group(group, &cs_queue_data);
+                } else {
+                    mtk_debug_csf_csg_active_dump_group(group, NULL);
+                }
+                if (group_kctx != kctx) {
+                    mutex_unlock(&group_kctx->dump_queue_lock);
+                }
+            }
+            if (kctx_dump != kctx)
+                mutex_unlock(&kctx_dump->csf.lock);
+        }
+        mutex_unlock(&kbdev->kctx_list_lock);
+        mutex_unlock(&kbdev->csf.scheduler.lock);
+        mutex_unlock(&kctx->csf.lock);
+
+        /* dump kcpu queues */
+        mtk_debug_csf_dump_kcpu_queues(kbdev, kctx);
+
+        /* dump cpu queues */
+        mtk_debug_csf_dump_cpu_queues(kbdev, kctx);
+
+        /* dump command stream buffer */
+        if (dump_queue_data) {
+            if (!mtk_debug_trylock(&kbdev->kctx_list_lock)) {
+                mtk_log_critical_exception(kbdev, true, "%s lock kctx_list_lock failed!", __func__);
+                mutex_unlock(&kctx->dump_queue_lock);
+                break;
+            }
+            mtk_debug_cs_queue_data_dump(kbdev, &cs_queue_data);
+            mutex_unlock(&kbdev->kctx_list_lock);
+        }
+        mutex_unlock(&kctx->dump_queue_lock);
+    } while (false);
+
+    if (dump_queue_data) {
+        mtk_debug_cs_queue_free_memory();
+    }
+
+    mutex_unlock(&mtk_debug_csf_dump_mutex);
+}

@@ -1,0 +1,56 @@
+load("//build/bazel_mgk_rules:mgk_ddk_ko.bzl", "define_mgk_ddk_ko")
+load("@mgk_info//:kernel_version.bzl", "kernel_version",)
+load("@mgk_info//:dict.bzl", "DEFCONFIG_OVERLAYS",)
+
+package(
+	default_visibility = [
+		"//visibility:public",
+	],
+)
+
+filegroup(
+	name = "ddk_kconfigs",
+	srcs = glob([
+		"**/Kconfig",
+	]),
+)
+
+filegroup(
+	name = "ddk_makefiles",
+	srcs = glob([
+		"**/Makefile",
+		"**/Kbuild",
+		"**/*.c",
+		"**/*.h"
+	]),
+)
+
+define_mgk_ddk_ko(
+	name = "mtk_cpu_dvfs",
+	srcs = [
+		"src/mtk_cpufreq_main.c",
+		"src/mtk_cpufreq_interface.c",
+		"src/mtk_cpufreq_api.c",
+		"src/mtk_cpufreq_debug.c",
+		"src/mtk_cpufreq_hybrid.c",
+	],
+	conditional_srcs = {
+		"CONFIG_MTK_PLAT_POWER_MT6768": {
+			True: ["src/plat_k68/mtk_cpufreq_platform.c"],
+		},
+	},
+	includes = ["inc", "src", "."],
+	hdrs = glob(["**/*.h"]),
+	copts = [
+		"-I$(DEVICE_MODULES_PATH)/drivers/misc/mediatek/include",
+		"-include",
+		"$(location local_defines.h)",
+	],
+	ko_deps = [
+		"//kernel_device_modules-{}/drivers/misc/mediatek/ppm_v3:mtk_ppm_v3".format(kernel_version),
+		"//kernel_device_modules-{}/drivers/misc/mediatek/aee/aed:aee_aed".format(kernel_version),
+		] + (
+			["//kernel_device_modules-{}/drivers/misc/mediatek/sspm/v1:sspm_v1".format(kernel_version)]
+			if "mt6768_overlay.config" in DEFCONFIG_OVERLAYS else []
+		),
+)

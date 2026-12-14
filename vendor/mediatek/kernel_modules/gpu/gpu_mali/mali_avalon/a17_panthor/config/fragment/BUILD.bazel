@@ -1,0 +1,26 @@
+
+exports_files(glob([
+    "*.fragment",
+]))
+
+package(
+    default_visibility = [
+        "//:__subpackages__",
+        "@kleaf//common:__pkg__",
+    ],
+)
+
+
+# MTK: mt6995
+filegroup(
+    name = "panthorconfig_mt6995",
+    srcs = ["mt6995.fragment"],
+    visibility = ["//visibility:public"]
+)
+
+genrule(
+    name = "panthor_defconfig_mt6995",
+    srcs = [":panthorconfig_mt6995"],
+    outs = ["common/panthor_mt6995.defconfig"],
+    cmd = "cat $(SRCS) >> $(OUTS)",
+)

@@ -1,0 +1,13 @@
+What:		/sys/class/devfreq/[a-f0-9].gpu-gov/cur_core_mask
+Date:		TBD
+KernelVersion:	TBD
+Contact:	Arm Ltd.
+Description:
+		Core mask can be manually provided by writing into the
+		``cur_core_mask`` sysfs node. Sysfs core mask value has a
+		higher priority over DVFS updates.
+
+		This means writing a non-zero value to ``cur_core_mask``
+		will overwrite the core mask and prevent DVFS from updating
+		it. A zero value written to ``cur_core_mask`` sysfs node
+		resumes DVFS core mask updates.

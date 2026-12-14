@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: BSD-2-Clause
+load(":module_definition.bzl","gen4m_modules")
+
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "**/.*",
+            "**/.*/**",
+            "**/BUILD.bazel",
+            "**/*.bzl",
+        ],
+    )
+)
+
+
+filegroup(
+    name = "srcs_nan",
+    srcs = glob(
+        ["nan/**/*.c", "wpa_supp/**/*.c", "os/**/*nan*.c"],
+    )
+)
+filegroup(
+    name = "headers",
+    srcs = glob(["**/*.h"])
+)
+
+filegroup(
+    name = "reset_headers",
+    srcs = glob(["reset/include/*.h"])
+)
+
+platforms = [
+    "wlan_drv_gen4m_6768",
+    "wlan_drv_gen4m_6789",
+    "wlan_drv_gen4m_6835",
+    "wlan_drv_gen4m_6855",
+    "wlan_drv_gen4m_6895",
+    "wlan_drv_gen4m_6858",
+    "wlan_drv_gen4m_6858_mcl50",
+    "wlan_6953",
+    "wlan_drv_gen4m_6991_6653",
+    "wlan_drv_gen4m_6991_6653_dx5",
+    "wlan_drv_gen4m_6991_6653_dx5_triband",
+    "wlan_drv_gen4m_6993_6653",
+    "wlan_drv_gen4m_6993_6653_triband",
+    "wlan_drv_gen4m_6993_6653_mcl50",
+    "wlan_drv_gen4m_6993_6653_dx6_2g2a",
+    "wlan_drv_gen4m_6993_6653_dx6_triband",
+    "wlan_drv_gen4m_6993_6653_dx6_2g2a_tc10sp",
+    "wlan_drv_gen4m_6993_6653_mcl50_dx6_2g2a",
+    "wlan_drv_gen4m_6993_7999",
+    "wlan_drv_gen4m_6993_7999_id2",
+    "wlan_drv_gen4m_6993_6657",
+    "wlan_drv_gen4m_6995_6639",
+    "wlan_drv_gen4m_6995_6639_mcl50",
+    "wlan_drv_gen4m_6995_6653_2g2a",
+    "wlan_6995_6653_2g2a",
+    "wlan_drv_gen4m_6995_6653_26p",
+    "wlan_drv_gen4m_6995_6653_triband",
+    "wlan_drv_gen4m_6995_6653_2g2a_mcl50",
+    "mt7925",
+    "mt7935",
+    "wlan_drv_gen4m_6995_7999_id_2_1",
+    "wlan_drv_gen4m_6995_7999_id_2_2",
+]
+
+gen4m_modules(platforms)

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0
+
+config DEVICE_MODULES_PEXTP_TBU_DBG
+	tristate  "Mediatek PEXTP sys TBU debug"
+	help
+	  Provide SMMU TBU debug dump mechanism for PEXTP sys. It
+	  will print out the necessary debug log after SMMU error
+	  occurred.
+	  Set Y to enable this feature.
+	  If unsure, Set N.

@@ -1,0 +1,41 @@
+What:		/sys/kernel/debug/dri/[0-9]*/core_mask
+Date:		TBD
+KernelVersion:	TBD
+Contact:	Arm Ltd.
+Description:
+		Debug interface allowing a user to specify the shader and/or
+		neural core mask.
+
+		`core_mask` debugfs entry is only available when `always_on`
+		power policy is selected.
+		By default, `core_mask` contains all available shader and
+		neural cores.
+
+		The `core_mask` value is reset whenever the power policy is
+		changed. `core_mask` must enable at least one core of each
+		available shader and neural cores.
+
+		Provided `core_mask` must be a subset of available shader
+		and neural cores.
+
+What:		/sys/bus/platform/drivers/panthor/module/parameters/panthor_fw_log_enable
+Date:		TBD
+KernelVersion:	TBD
+Contact:	Arm Ltd.
+Description:
+		Enable firmware logging. This feature allows dumping FW logs
+		to a trace bufffer exposed to the user space as a debugfs
+		interface. Refer to the `fwlog` description for more details.
+
+		The module parameter is a boolean flag: `true` or `false`
+
+What:		/sys/kernel/debug/dri/[0-9]*/fwlog
+Date:		TBD
+KernelVersion:	TBD
+Contact:	Arm Ltd.
+Description:
+		Debug interface allowing a user to dump verbose GPU FW logs.
+		Those logs may contain useful information to debug the state of
+		the FW, MCU, active/idle jobs.
+		One may find it helpful to debug hangs or failing jobs.
+		The interface does not prevent overflow of the dump buffer.

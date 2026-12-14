@@ -1,0 +1,36 @@
+##############################################################
+# Used to trigger the Makefile and output actual build parameters
+##############################################################
+export DRIVER_DIR ?= $(PWD)
+LINUX_SRC=/lib/modules/$(shell uname -r)/build
+
+
+export MODULE_NAME ?= wlan_mt7925
+export MTK_COMBO_CHIP ?= MT7925
+export WLAN_CHIP_ID ?= 7925
+export VERSION ?= 6
+export PATCHLEVEL ?= 12
+export SUBLEVEL ?= 18
+export CONFIG_BUILD_RESETKO ?= n
+export CONFIG_BUILD_MTPREALLOC ?= n
+export DEVICE_MODULES_PATH := DEVICE_MODULES_PATH
+export srctree := srctree
+export TOP := TOP
+
+all: print-ccflags
+
+EXTRA_ARGS = \
+	MODULE_NAME=$(MODULE_NAME) \
+	MTK_COMBO_CHIP=$(MTK_COMBO_CHIP) \
+	WLAN_CHIP_ID=$(WLAN_CHIP_ID) \
+	VERSION=$(VERSION) \
+	PATCHLEVEL=$(PATCHLEVEL) \
+	SUBLEVEL=$(SUBLEVEL) \
+	srctree=$(srctree) \
+	DEVICE_MODULES_PATH=$(DEVICE_MODULES_PATH) \
+	TOP=$(TOP)
+
+print-ccflags:
+	+make M=$(DRIVER_DIR) $(EXTRA_ARGS) V=1 src=$(DRIVER_DIR) -f $(DRIVER_DIR)/Kbuild print-ccflags_ddk
+
+.PHONY: all print-ccflags
